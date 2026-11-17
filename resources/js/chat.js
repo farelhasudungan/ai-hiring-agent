@@ -327,6 +327,16 @@ if (root) {
         input.disabled = busy || !providerReady;
     };
 
+    const useFallbackModel = ({ setting_id: settingId, message }) => {
+        const select = root.querySelector('[data-chat-model]');
+
+        if (select && [...select.options].some((option) => option.value === String(settingId))) {
+            select.value = String(settingId);
+        }
+
+        window.toast?.warning(message, 8000);
+    };
+
     const send = async (message) => {
         addMessage('user').bubble.textContent = message;
         setBusy(true);
@@ -343,7 +353,7 @@ if (root) {
                     Accept: 'text/event-stream',
                     'X-CSRF-TOKEN': root.dataset.chatToken,
                 },
-                body: JSON.stringify({ message }),
+                body: JSON.stringify({ message, ai_setting_id: root.querySelector('[data-chat-model]')?.value || null }),
             });
 
             if (!response.ok) {
@@ -378,6 +388,8 @@ if (root) {
                     } else if (name === 'chunk') {
                         text += data.text;
                         renderMarkdown(answer.bubble, text);
+                    } else if (name === 'fallback') {
+                        useFallbackModel(data);
                     } else if (name === 'error') {
                         throw new Error(data.message);
                     }

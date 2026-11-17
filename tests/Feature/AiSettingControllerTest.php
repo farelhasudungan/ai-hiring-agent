@@ -47,10 +47,12 @@ test('the page shows a summary first and the form only when editing', function (
     AiProviderSetting::factory()->for($user->company)->create(['model' => 'gpt-4o-mini', 'api_key' => 'sk-live-secret']);
 
     $this->actingAs($user)->get(route('settings.ai.edit'))->assertOk()
-        ->assertSee('gpt-4o-mini')->assertSee(AiProviderSetting::KEY_MASK)->assertSee('Edit settings')
+        ->assertSee('gpt-4o-mini')->assertSee(AiProviderSetting::KEY_MASK)->assertSee('Add another provider')
         ->assertDontSee('Save settings')->assertDontSee('sk-live-secret');
 
-    $this->actingAs($user)->get(route('settings.ai.edit', ['edit' => 1]))->assertOk()
+    $setting = AiProviderSetting::query()->sole();
+
+    $this->actingAs($user)->get(route('settings.ai.edit', ['edit' => $setting->id]))->assertOk()
         ->assertSee('Save settings')->assertDontSee('sk-live-secret')
         ->assertSee('value="'.AiProviderSetting::KEY_MASK.'"', false);
 });
@@ -70,12 +72,12 @@ test('the form reopens when validation fails', function () {
 
 test('submitting the masked placeholder keeps the stored key', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
 
-    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['model' => 'gpt-4o', 'api_key' => AiProviderSetting::KEY_MASK]))
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['setting' => $existing->id, 'model' => 'gpt-4o', 'api_key' => AiProviderSetting::KEY_MASK]))
         ->assertSessionHasNoErrors();
 
-    $setting = $user->company->aiProviderSetting()->first();
+    $setting = $existing->fresh();
     expect($setting->model)->toBe('gpt-4o')->and($setting->api_key)->toBe('old-key');
 });
 
@@ -90,14 +92,14 @@ test('the masked placeholder is not accepted as a first key', function () {
 
 test('connection test and model list treat the masked placeholder as the stored key', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
     Http::fake([
         'https://api.openai.com/v1/models' => Http::response(['data' => [['id' => 'gpt-4o']]]),
         'https://api.openai.com/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'OK']]]]),
     ]);
 
-    $this->actingAs($user)->postJson(route('settings.ai.models'), ['provider' => 'openai', 'api_key' => AiProviderSetting::KEY_MASK])->assertOk();
-    $this->actingAs($user)->post(route('settings.ai.test'), aiPayload(['api_key' => AiProviderSetting::KEY_MASK]))->assertSessionHas('connection_status');
+    $this->actingAs($user)->postJson(route('settings.ai.models'), ['provider' => 'openai', 'setting' => $existing->id, 'api_key' => AiProviderSetting::KEY_MASK])->assertOk();
+    $this->actingAs($user)->post(route('settings.ai.test'), aiPayload(['setting' => $existing->id, 'api_key' => AiProviderSetting::KEY_MASK]))->assertSessionHas('connection_status');
 
     Http::assertSentCount(2);
     Http::assertSent(fn (Request $request) => $request->header('Authorization')[0] === 'Bearer stored-key');
@@ -105,23 +107,23 @@ test('connection test and model list treat the masked placeholder as the stored 
 
 test('leaving the key blank keeps the stored key', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
 
-    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['provider' => 'gemini', 'model' => 'gemini-2.0-flash', 'api_key' => '']))
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['setting' => $existing->id, 'provider' => 'gemini', 'model' => 'gemini-2.0-flash', 'api_key' => '']))
         ->assertRedirectToRoute('settings.ai.edit');
 
-    $setting = $user->company->aiProviderSetting()->first();
+    $setting = $existing->fresh();
     expect($setting->provider)->toBe('gemini')->and($setting->api_key)->toBe('old-key');
     $this->assertDatabaseCount('ai_provider_settings', 1);
 });
 
 test('a new key replaces the stored key', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'old-key']);
 
-    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['api_key' => 'new-key']));
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['setting' => $existing->id, 'api_key' => 'new-key']));
 
-    expect($user->company->aiProviderSetting()->first()->api_key)->toBe('new-key');
+    expect($existing->fresh()->api_key)->toBe('new-key');
 });
 
 test('settings validate input and never flash the api key', function (array $overrides, string $field) {
@@ -173,10 +175,10 @@ test('testing the connection uses the typed key and reports success', function (
 
 test('testing the connection falls back to the stored key', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
     Http::fake(['https://api.openai.com/*' => Http::response(['choices' => [['message' => ['content' => 'OK']]]])]);
 
-    $this->actingAs($user)->post(route('settings.ai.test'), aiPayload(['api_key' => '']))->assertSessionHas('connection_status');
+    $this->actingAs($user)->post(route('settings.ai.test'), aiPayload(['setting' => $existing->id, 'api_key' => '']))->assertSessionHas('connection_status');
 
     Http::assertSent(fn (Request $request) => $request->header('Authorization')[0] === 'Bearer stored-key');
 });
@@ -202,10 +204,10 @@ test('models are loaded from the provider with the typed key', function () {
 
 test('models are loaded with the stored key when none is typed', function () {
     $user = User::factory()->create(['role' => 'hr']);
-    AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
     Http::fake(['https://api.openai.com/v1/models' => Http::response(['data' => [['id' => 'gpt-4o']]])]);
 
-    $this->actingAs($user)->postJson(route('settings.ai.models'), ['provider' => 'openai'])->assertOk();
+    $this->actingAs($user)->postJson(route('settings.ai.models'), ['provider' => 'openai', 'setting' => $existing->id])->assertOk();
 
     Http::assertSent(fn (Request $request) => $request->header('Authorization')[0] === 'Bearer stored-key');
 });
@@ -261,4 +263,36 @@ test('the typed api key stays in the field after testing the connection', functi
         ->assertSee('value="sk-live-secret"', false);
 
     expect(DB::table('sessions')->where('payload', 'like', '%sk-live-secret%')->exists())->toBeFalse();
+});
+
+test('a company can add several providers', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload())->assertSessionHasNoErrors();
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['provider' => 'claude', 'model' => 'claude-haiku-5-5', 'api_key' => 'sk-ant-1']))->assertSessionHasNoErrors();
+
+    expect($user->company->aiProviderSettings()->pluck('provider')->all())->toBe(['openai', 'claude']);
+});
+
+test('another company\'s setting cannot be edited, tested or removed', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+    $foreign = AiProviderSetting::factory()->create(['api_key' => 'foreign-key']);
+
+    $this->actingAs($user)->post(route('settings.ai.update'), aiPayload(['setting' => $foreign->id]))->assertSessionHasErrors('setting');
+    $this->actingAs($user)->postJson(route('settings.ai.models'), ['provider' => 'openai', 'setting' => $foreign->id])->assertUnprocessable();
+    $this->actingAs($user)->delete(route('settings.ai.destroy', $foreign))->assertNotFound();
+
+    expect($foreign->fresh()->api_key)->toBe('foreign-key');
+});
+
+test('hr removes a provider but members cannot', function () {
+    $hr = User::factory()->create(['role' => 'hr']);
+    $setting = AiProviderSetting::factory()->for($hr->company)->create();
+    $member = User::factory()->create(['company_id' => $hr->company_id, 'role' => 'viewer']);
+
+    $this->actingAs($member)->delete(route('settings.ai.destroy', $setting))->assertForbidden();
+    $this->assertDatabaseCount('ai_provider_settings', 1);
+
+    $this->actingAs($hr)->delete(route('settings.ai.destroy', $setting))->assertRedirectToRoute('settings.ai.edit');
+    $this->assertDatabaseCount('ai_provider_settings', 0);
 });

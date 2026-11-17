@@ -1,8 +1,9 @@
 @php
     $canManage = auth()->user()->can('update', \App\Models\AiProviderSetting::class);
+    $setting = $editing;
     $selectedProvider = old('provider', $setting?->provider);
     $selectedModel = old('model', $setting?->model);
-    $showForm = $canManage && (request()->boolean('edit') || $errors->any() || session()->hasOldInput());
+    $showForm = $canManage && ($editing !== null || $isAdding || $errors->any());
     $keyMask = \App\Models\AiProviderSetting::KEY_MASK;
     $retainedKey = null;
     try {
@@ -15,13 +16,14 @@
     <section class="flex w-full flex-col gap-8 rounded-2xl bg-paper p-6 sm:p-10" aria-labelledby="ai-settings-heading">
         <div class="flex flex-col gap-3">
             <p class="font-mono text-[11px] tracking-[0.1em] text-zinc-400 uppercase">Settings</p>
-            <h1 id="ai-settings-heading" class="text-3xl leading-tight font-medium tracking-tight">AI provider</h1>
-            <p class="max-w-xl text-sm leading-relaxed text-muted">Choose which AI screens your candidates. Requests use your own API key, which is stored encrypted and never shown again.</p>
+            <h1 id="ai-settings-heading" class="text-3xl leading-tight font-medium tracking-tight">AI providers</h1>
+            <p class="max-w-xl text-sm leading-relaxed text-muted">Add one or more AI providers. If one fails, the next one is used automatically. Requests use your own API keys, which are stored encrypted and never shown again.</p>
         </div>
 
         @if ($showForm)
             <form action="{{ route('settings.ai.update') }}" method="POST" class="flex flex-col gap-8">
                 @csrf
+                @if ($setting)<input type="hidden" name="setting" value="{{ $setting->id }}">@endif
 
                 <div class="flex flex-col gap-6">
                     <div class="flex flex-col gap-2">
@@ -70,26 +72,39 @@
                         @endif
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-4">
-                        @if ($setting)
-                            <a href="{{ route('settings.ai.edit') }}" class="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4">Cancel</a>
-                        @endif
+                        <a href="{{ route('settings.ai.edit') }}" class="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4">Cancel</a>
                         <x-primary-button>Save settings</x-primary-button>
                     </div>
                 </div>
             </form>
         @else
-            @if ($setting)
-                <dl class="grid gap-6 sm:grid-cols-3">
-                    <div class="flex flex-col gap-1.5"><dt class="text-xs text-muted">Provider</dt><dd class="text-sm font-medium">{{ $providers[$setting->provider]['label'] ?? $setting->provider }}</dd></div>
-                    <div class="flex flex-col gap-1.5"><dt class="text-xs text-muted">Model</dt><dd class="text-sm font-medium wrap-anywhere">{{ $setting->model }}</dd></div>
-                    <div class="flex flex-col gap-1.5"><dt class="text-xs text-muted">API key</dt><dd class="text-sm font-medium">{{ $canManage ? $keyMask : 'Saved' }}</dd></div>
-                </dl>
+            @if ($settings->isNotEmpty())
+                <ol class="flex flex-col gap-3">
+                    @foreach ($settings as $item)
+                        <li class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line p-5">
+                            <div class="flex min-w-0 flex-col gap-1">
+                                <p class="text-sm font-medium wrap-anywhere">{{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}</p>
+                                <p class="text-xs text-muted">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }} · API key {{ $canManage ? $keyMask : 'saved' }}</p>
+                            </div>
+                            @if ($canManage)
+                                <div class="flex items-center gap-4">
+                                    <a href="{{ route('settings.ai.edit', ['edit' => $item->id]) }}" class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Edit</a>
+                                    <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" onsubmit="return confirm('Remove this AI provider?')">
+                                        @csrf
+                                        @method('DELETE')
+                                        <button type="submit" class="inline-flex min-h-11 items-center text-sm text-red-800 underline underline-offset-4">Remove</button>
+                                    </form>
+                                </div>
+                            @endif
+                        </li>
+                    @endforeach
+                </ol>
             @else
                 <p class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">No AI provider is configured yet.</p>
             @endif
 
             @if ($canManage)
-                <div><a href="{{ route('settings.ai.edit', ['edit' => 1]) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">{{ $setting ? 'Edit settings' : 'Set up AI provider' }}</a></div>
+                <div><a href="{{ route('settings.ai.edit', ['add' => 1]) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">{{ $settings->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</a></div>
             @else
                 <p class="text-sm text-muted">Only admins and HR can change these settings.</p>
             @endif
@@ -246,7 +261,7 @@
                         const response = await fetch(@js(route('settings.ai.models')), {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
-                            body: JSON.stringify({ provider: provider.value, api_key: typedKey() }),
+                            body: JSON.stringify({ provider: provider.value, api_key: typedKey(), setting: @js($setting?->id) }),
                         });
                         const data = await response.json();
                         if (request !== latest) { return; }

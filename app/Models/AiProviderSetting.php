@@ -35,6 +35,14 @@ class AiProviderSetting extends Model
     }
 
     /**
+     * Short name shown in pickers, e.g. "openai · gpt-4o-mini".
+     */
+    public function label(): string
+    {
+        return config("ai.providers.{$this->provider}.label", $this->provider).' · '.$this->model;
+    }
+
+    /**
      * @return BelongsTo<Company, $this>
      */
     public function company(): BelongsTo

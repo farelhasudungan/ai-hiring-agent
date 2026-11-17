@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreChatConversationRequest;
 use App\Http\Requests\StoreChatMessageRequest;
+use App\Models\AiProviderSetting;
 use App\Models\Application;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
+use App\Models\Company;
 use App\Services\Ai\Exceptions\AiProviderException;
 use App\Services\Chat\CandidateChatService;
 use DomainException;
@@ -32,7 +34,9 @@ class ChatController extends Controller
             'conversations' => $this->recentConversations($request),
             'jobPostings' => $company->jobPostings()->orderBy('title')->get(['id', 'title']),
             'selectedJobId' => $request->integer('job') ?: null,
-            'hasAiProvider' => $company->aiProviderSetting !== null,
+            'aiSettings' => $this->aiSettingOptions($company),
+            'selectedAiSettingId' => $request->integer('ai_setting_id') ?: null,
+            'hasAiProvider' => $company->aiProviderSettings()->exists(),
         ]);
     }
 
@@ -49,7 +53,8 @@ class ChatController extends Controller
         ]);
 
         return redirect()->route('chat.show', $conversation)
-            ->with('chat_first_message', $request->validated('message'));
+            ->with('chat_first_message', $request->validated('message'))
+            ->with('chat_ai_setting_id', $request->validated('ai_setting_id'));
     }
 
     public function show(Request $request, ChatConversation $conversation): View
@@ -83,7 +88,9 @@ class ChatController extends Controller
                     ->values()
                     ->all(),
             ])->all(),
-            'hasAiProvider' => $request->user()->company->aiProviderSetting !== null,
+            'aiSettings' => $this->aiSettingOptions($request->user()->company),
+            'selectedAiSettingId' => session('chat_ai_setting_id'),
+            'hasAiProvider' => $request->user()->company->aiProviderSettings()->exists(),
             'maxLength' => StoreChatMessageRequest::MAX_LENGTH,
         ]);
     }
@@ -103,7 +110,7 @@ class ChatController extends Controller
      */
     public function storeMessage(StoreChatMessageRequest $request, ChatConversation $conversation, CandidateChatService $chat): StreamedResponse|JsonResponse
     {
-        if ($conversation->company->aiProviderSetting === null) {
+        if (! $conversation->company->aiProviderSettings()->exists()) {
             return response()->json(['message' => 'Set up an AI provider in AI settings before using the chat.'], 422);
         }
 
@@ -116,12 +123,14 @@ class ChatController extends Controller
             $conversation->update(['title' => Str::limit($question->content, 60)]);
         }
 
-        return response()->stream(function () use ($chat, $conversation, $question): void {
+        $preferredSettingId = $request->validated('ai_setting_id');
+
+        return response()->stream(function () use ($chat, $conversation, $question, $preferredSettingId): void {
             // An agent loop makes several provider calls, so allow more than one request's time.
             set_time_limit(180);
 
             try {
-                foreach ($chat->respond($conversation, $question) as $event) {
+                foreach ($chat->respond($conversation, $question, $preferredSettingId) as $event) {
                     $this->emit($event['event'], $event['data']);
                 }
             } catch (DomainException|AiProviderException $exception) {
@@ -135,6 +144,18 @@ class ChatController extends Controller
             'Cache-Control' => 'no-cache, no-transform',
             'X-Accel-Buffering' => 'no',
         ]);
+    }
+
+    /**
+     * The company's AI models the recruiter can pick in the chat.
+     *
+     * @return list<array{id: int, label: string}>
+     */
+    private function aiSettingOptions(Company $company): array
+    {
+        return $company->aiProviderSettings()->get()
+            ->map(fn (AiProviderSetting $setting): array => ['id' => $setting->id, 'label' => $setting->label()])
+            ->all();
     }
 
     /**

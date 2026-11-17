@@ -22,7 +22,7 @@
                     @unless ($hasAiProvider)
                         <p role="alert" class="rounded-xl border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">Set up an AI provider in <a href="{{ route('settings.ai.edit') }}" class="underline">AI settings</a> before using the chat.</p>
                     @endunless
-                    <x-chat-composer :max-length="$maxLength" :disabled="! $hasAiProvider" placeholder="Ask a follow-up or refine the search…" />
+                    <x-chat-composer :max-length="$maxLength" :disabled="! $hasAiProvider" :ai-settings="$aiSettings" :selected-ai-setting-id="$selectedAiSettingId" placeholder="Ask a follow-up or refine the search…" />
                 </form>
             </div>
         </section>

@@ -48,7 +48,7 @@ class CandidateScreeningService
             'application_id' => $application->id,
             'job_id' => $application->job_id,
             'document_id' => $document->id,
-            'model_name' => $application->company->aiProviderSetting?->model ?? 'unconfigured',
+            'model_name' => $application->company->aiProviderSettings()->first()?->model ?? 'unconfigured',
             'status' => 'running',
             'prompt_text' => $userPrompt,
             'started_at' => $startedAt,

@@ -14,7 +14,7 @@
                     <p role="alert" class="rounded-xl border border-amber-700 bg-amber-50 px-4 py-3 text-sm text-amber-900">Set up an AI provider in <a href="{{ route('settings.ai.edit') }}" class="underline">AI settings</a> before using the chat.</p>
                 @endunless
 
-                <x-chat-composer :max-length="\App\Http\Requests\StoreChatMessageRequest::MAX_LENGTH" :disabled="! $hasAiProvider">{{ old('message') }}</x-chat-composer>
+                <x-chat-composer :max-length="\App\Http\Requests\StoreChatMessageRequest::MAX_LENGTH" :disabled="! $hasAiProvider" :ai-settings="$aiSettings" :selected-ai-setting-id="$selectedAiSettingId">{{ old('message') }}</x-chat-composer>
 
                 <div class="flex flex-wrap items-center justify-center gap-2">
                     <label for="job_id" class="text-sm text-muted">Search in</label>

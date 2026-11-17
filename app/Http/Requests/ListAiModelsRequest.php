@@ -37,7 +37,16 @@ class ListAiModelsRequest extends FormRequest
     {
         return [
             'provider' => ['required', 'string', Rule::in(app(AiProviderManager::class)->names())],
+            'setting' => ['nullable', 'integer', Rule::exists('ai_provider_settings', 'id')->where('company_id', $this->user()->company_id)],
             'api_key' => ['nullable', 'string', 'max:500'],
         ];
+    }
+
+    /**
+     * The stored setting whose API key is reused when none is typed.
+     */
+    public function existingSetting(): ?AiProviderSetting
+    {
+        return $this->filled('setting') ? $this->user()->company->aiProviderSettings()->find($this->integer('setting')) : null;
     }
 }

@@ -67,6 +67,7 @@ document.querySelectorAll('[data-open-dialog]').forEach((trigger) => {
 const toastStyles = {
     success: { classes: 'border-green-700 bg-green-50 text-green-900', icon: '✓', role: 'status' },
     error: { classes: 'border-red-700 bg-red-50 text-red-900', icon: '!', role: 'alert' },
+    warning: { classes: 'border-amber-700 bg-amber-50 text-amber-900', icon: '!', role: 'status' },
 };
 
 /**
@@ -116,6 +117,7 @@ function showToast(type, message, duration = 5000) {
 window.toast = {
     success: (message, duration) => showToast('success', message, duration),
     error: (message, duration) => showToast('error', message, duration),
+    warning: (message, duration) => showToast('warning', message, duration),
 };
 
 const toastRegion = document.getElementById('toast-region');

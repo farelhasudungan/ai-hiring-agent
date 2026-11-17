@@ -1,4 +1,4 @@
-@props(['maxLength', 'disabled' => false, 'placeholder' => 'Describe the candidate you are looking for…'])
+@props(['maxLength', 'disabled' => false, 'placeholder' => 'Describe the candidate you are looking for…', 'aiSettings' => [], 'selectedAiSettingId' => null])
 
 <div class="flex flex-col gap-2">
     <div class="flex items-end gap-2 rounded-3xl border border-line bg-paper p-2 shadow-sm focus-within:border-zinc-400">
@@ -10,5 +10,18 @@
             <svg class="size-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
     </div>
+    @if (count($aiSettings) > 0)
+        <div class="flex flex-wrap items-center justify-center gap-2">
+            <label for="chat-ai-setting" class="text-xs text-muted">Model</label>
+            <select id="chat-ai-setting" name="ai_setting_id" data-chat-model class="min-h-9 max-w-full rounded-full border border-line bg-paper px-3 text-xs">
+                @foreach ($aiSettings as $option)
+                    <option value="{{ $option['id'] }}" @selected((int) $selectedAiSettingId === $option['id'])>{{ $option['label'] }}</option>
+                @endforeach
+            </select>
+            @if (count($aiSettings) > 1)
+                <span class="text-xs text-zinc-400">Others are used if it fails.</span>
+            @endif
+        </div>
+    @endif
     <p class="text-center text-xs text-zinc-400">Enter to send, Shift+Enter for a new line. AI answers are based on your stored resumes; always review candidates yourself.</p>
 </div>
