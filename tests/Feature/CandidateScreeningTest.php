@@ -292,3 +292,49 @@ test('a scored candidate can be selected again but is skipped by run on all', fu
     $this->actingAs($user)->post(route('job-postings.screening.store', $job), ['application_ids' => [$scored->id]]);
     Queue::assertPushed(ScreenApplication::class, fn (ScreenApplication $queued) => $queued->application->is($scored));
 });
+
+test('the prompt carries every parsed document of the candidate and skips failed ones', function () {
+    $application = parsedApplication();
+    ApplicationDocument::factory()->for($application)->sheetRow("Name: Jane Doe\nExpected salary: 15 million")->create();
+    ApplicationDocument::factory()->for($application)->create([
+        'type' => 'cover_letter',
+        'file_name' => 'Motivation Letter',
+        'parsing_status' => 'success',
+        'parsed_text' => 'I want to join because of your open source work.',
+    ]);
+    ApplicationDocument::factory()->for($application)->linked()->create(['parsing_status' => 'failed', 'error_message' => 'private']);
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    Http::assertSent(function (Request $request) {
+        $prompt = collect($request['messages'])->pluck('content')->implode("\n");
+        $form = strpos($prompt, '=== APPLICATION FORM DATA (candidates.csv row 2) ===');
+        $resume = strpos($prompt, '=== RESUME (resume.pdf) ===');
+        $letter = strpos($prompt, '=== COVER LETTER (Motivation Letter) ===');
+
+        return $form !== false && $form < $resume && $resume < $letter
+            && str_contains($prompt, 'Expected salary: 15 million')
+            && str_contains($prompt, 'Senior PHP developer')
+            && str_contains($prompt, 'open source work')
+            && ! str_contains($prompt, 'private');
+    });
+
+    expect($application->aiScreenings()->sole()->document->type)->toBe('resume')
+        ->and($application->fresh()->status)->toBe('scored');
+});
+
+test('a long document does not push the other documents out of the prompt', function () {
+    $application = parsedApplication();
+    $application->documents()->update(['parsed_text' => str_repeat('resume ', 10_000)]);
+    ApplicationDocument::factory()->for($application)->create([
+        'type' => 'cover_letter',
+        'parsing_status' => 'success',
+        'parsed_text' => 'Short cover letter ends here.',
+    ]);
+
+    $text = $application->combinedDocumentText(1_000);
+
+    expect(mb_strlen($text))->toBeLessThanOrEqual(1_000)
+        ->and($text)->toContain('Short cover letter ends here.');
+});

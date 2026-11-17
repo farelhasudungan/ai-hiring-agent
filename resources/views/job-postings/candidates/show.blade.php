@@ -54,9 +54,12 @@
             @if ($application->documents->isNotEmpty())
                 <ul class="flex flex-wrap gap-2">
                     @foreach ($application->documents as $document)
-                        <li class="rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere">{{ $document->origin_name ?? $document->file_name }} · {{ $document->parsing_status }}</li>
+                        <li class="rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere" @if ($document->error_message) title="{{ $document->error_message }}" @endif>{{ str_replace('_', ' ', $document->type) }} · {{ $document->origin_name ?? $document->file_name }} · {{ $document->parsing_status }}</li>
                     @endforeach
                 </ul>
+                @foreach ($application->documents->where('parsing_status', 'failed')->whereNotNull('error_message') as $document)
+                    <p role="alert" class="text-sm text-red-800 wrap-anywhere">{{ $document->origin_name ?? $document->file_name }}: {{ $document->error_message }}</p>
+                @endforeach
             @endif
         </section>
 

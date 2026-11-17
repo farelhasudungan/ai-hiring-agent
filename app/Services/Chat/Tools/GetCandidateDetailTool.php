@@ -83,7 +83,7 @@ class GetCandidateDetailTool implements ChatTool
                 'recommendation' => $screening->recommendation,
                 'at' => $screening->completed_at?->toDateString(),
             ])->all(),
-            'resume_text' => mb_substr((string) $application->documents->first()?->parsed_text, 0, self::RESUME_CHARACTERS),
+            'resume_text' => $application->combinedDocumentText(self::RESUME_CHARACTERS),
         ], [$application->id]);
     }
 

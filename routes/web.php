@@ -10,6 +10,7 @@ use App\Http\Controllers\PdfIntakeController;
 use App\Http\Controllers\RegistrationController;
 use App\Http\Controllers\ScreeningController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SheetIntakeController;
 use Illuminate\Support\Facades\Route;
 use Illuminate\View\View;
 
@@ -35,6 +36,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/settings/ai/models', [AiSettingController::class, 'models'])->middleware('throttle:ai-connection-test')->name('settings.ai.models');
     Route::post('/settings/ai/test', [AiSettingController::class, 'test'])->middleware('throttle:ai-connection-test')->name('settings.ai.test');
     Route::post('job-postings/{jobPosting}/intake/pdf', [PdfIntakeController::class, 'store'])->name('job-postings.intake.pdf');
+    Route::post('job-postings/{jobPosting}/intake/sheet', [SheetIntakeController::class, 'store'])->name('job-postings.intake.sheet');
     Route::get('job-postings/{jobPosting}/candidates/{application}', [CandidateController::class, 'show'])->scopeBindings()->name('job-postings.candidates.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
     Route::post('/chat', [ChatController::class, 'store'])->name('chat.store');

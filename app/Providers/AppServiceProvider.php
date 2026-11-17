@@ -2,8 +2,6 @@
 
 namespace App\Providers;
 
-use App\Services\Intake\Adapters\PdfIntakeAdapter;
-use App\Services\Intake\Contracts\IntakeAdapter;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
@@ -16,7 +14,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->bind(IntakeAdapter::class, PdfIntakeAdapter::class);
+        //
     }
 
     /**

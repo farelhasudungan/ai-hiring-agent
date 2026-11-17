@@ -130,7 +130,8 @@ document.querySelectorAll('[data-dropzone]').forEach((zone) => {
     const input = zone.querySelector('input[type="file"]');
     const summary = zone.querySelector('[data-dropzone-summary]');
     const highlight = ['border-ink', 'bg-zinc-50'];
-    const allowed = /\.(pdf|zip)$/i;
+    const extensions = input.accept.split(',').map((type) => type.trim().toLowerCase()).filter((type) => type.startsWith('.'));
+    const isAllowed = (file) => extensions.length === 0 || extensions.some((extension) => file.name.toLowerCase().endsWith(extension));
 
     const updateSummary = () => {
         const names = Array.from(input.files).map((file) => file.name);
@@ -157,7 +158,7 @@ document.querySelectorAll('[data-dropzone]').forEach((zone) => {
         zone.classList.remove(...highlight);
 
         const dropped = Array.from(event.dataTransfer.files);
-        const accepted = dropped.filter((file) => allowed.test(file.name));
+        const accepted = dropped.filter(isAllowed).slice(0, input.multiple ? undefined : 1);
         const transfer = new DataTransfer();
 
         accepted.forEach((file) => transfer.items.add(file));
@@ -165,7 +166,7 @@ document.querySelectorAll('[data-dropzone]').forEach((zone) => {
         updateSummary();
 
         if (accepted.length < dropped.length) {
-            summary.textContent = `${summary.textContent} (${dropped.length - accepted.length} non-PDF/ZIP file(s) ignored)`.trim();
+            summary.textContent = `${summary.textContent} (${dropped.length - accepted.length} file(s) ignored)`.trim();
         }
     });
 });
