@@ -33,7 +33,9 @@ class JobResource extends Resource
 
     public static function getEloquentQuery(): Builder
     {
-        return parent::getEloquentQuery()->where('company_id', Filament::auth()->user()?->company_id);
+        return parent::getEloquentQuery()
+            ->where('company_id', Filament::auth()->user()?->company_id)
+            ->with(['company', 'questions']);
     }
 
     public static function form(Schema $schema): Schema

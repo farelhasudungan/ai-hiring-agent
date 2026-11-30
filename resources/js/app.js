@@ -1,4 +1,5 @@
 import { initAgenticChat } from './agentic-chat';
+import { initApplicationWizard } from './application-wizard';
 import { initCodeVisualizer } from './code-visualizer';
 import { initCandidateDemo, initScrollAnimations } from './landing';
 
@@ -35,3 +36,4 @@ initCandidateDemo();
 initScrollAnimations();
 initAgenticChat();
 initCodeVisualizer();
+initApplicationWizard();

@@ -42,8 +42,13 @@ class ApplicationResource extends Resource
     public static function getEloquentQuery(): Builder
     {
         return parent::getEloquentQuery()->forCompany(Filament::auth()->user()?->company_id)
-            ->with(['candidate', 'job', 'reviewer' => fn (BelongsTo $query): BelongsTo => $query
-                ->where('company_id', Filament::auth()->user()?->company_id)]);
+            ->with([
+                'candidate',
+                'job',
+                'answers.document',
+                'reviewer' => fn (BelongsTo $query): BelongsTo => $query
+                    ->where('company_id', Filament::auth()->user()?->company_id),
+            ]);
     }
 
     public static function form(Schema $schema): Schema

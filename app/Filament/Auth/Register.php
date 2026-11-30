@@ -5,6 +5,7 @@ namespace App\Filament\Auth;
 use App\Models\Company;
 use App\Models\CompanyInvitation;
 use App\Models\User;
+use App\Support\CompanySubdomain;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
 use DanHarrin\LivewireRateLimiting\WithRateLimiting;
 use Filament\Auth\Events\Registered;
@@ -37,6 +38,7 @@ class Register extends SimplePage
         'password' => '',
         'company_mode' => 'create',
         'company_name' => '',
+        'company_slug' => '',
         'invitation' => '',
     ];
 
@@ -90,7 +92,20 @@ class Register extends SimplePage
                 ...$this->accountRules(),
                 'data.company_mode' => ['required', Rule::in(['create', 'join'])],
                 'data.company_name' => ['exclude_unless:data.company_mode,create', 'required', 'string', 'max:255'],
+                'data.company_slug' => [
+                    'exclude_unless:data.company_mode,create',
+                    'nullable',
+                    'string',
+                    'max:63',
+                    'regex:'.CompanySubdomain::SLUG_REGEX,
+                    Rule::notIn(CompanySubdomain::reserved()),
+                    Rule::unique(Company::class, 'slug'),
+                ],
                 'data.invitation' => ['exclude_unless:data.company_mode,join', 'required', 'string', 'regex:/\A[a-zA-Z0-9]{64}\z/'],
+            ], [
+                'data.company_slug.regex' => 'Subdomain hanya boleh berisi huruf kecil, angka, dan tanda hubung (tanpa diawali/diakhiri tanda hubung).',
+                'data.company_slug.not_in' => 'Subdomain ini dicadangkan oleh sistem. Silakan pilih nama lain.',
+                'data.company_slug.unique' => 'Subdomain ini sudah digunakan oleh perusahaan lain.',
             ]);
         } catch (ValidationException $exception) {
             $this->step = match (true) {
@@ -145,9 +160,27 @@ class Register extends SimplePage
         return true;
     }
 
+    public function getTenantBaseDomainProperty(): string
+    {
+        return CompanySubdomain::baseDomain();
+    }
+
+    public function getPreviewSubdomainProperty(): string
+    {
+        $slug = is_string($this->data['company_slug'] ?? null) ? trim($this->data['company_slug']) : '';
+
+        if ($slug !== '') {
+            return Str::lower($slug);
+        }
+
+        $name = is_string($this->data['company_name'] ?? null) ? trim($this->data['company_name']) : '';
+
+        return CompanySubdomain::normalize($name) ?: 'perusahaan-anda';
+    }
+
     protected function normalizeInput(): void
     {
-        foreach (['email', 'name', 'company_name', 'invitation'] as $field) {
+        foreach (['email', 'name', 'company_name', 'company_slug', 'invitation'] as $field) {
             if (is_string($this->data[$field] ?? null)) {
                 $this->data[$field] = trim($this->data[$field]);
             }
@@ -155,6 +188,10 @@ class Register extends SimplePage
 
         if (is_string($this->data['email'] ?? null)) {
             $this->data['email'] = Str::lower($this->data['email']);
+        }
+
+        if (is_string($this->data['company_slug'] ?? null)) {
+            $this->data['company_slug'] = Str::lower($this->data['company_slug']);
         }
 
         $invitation = $this->data['invitation'] ?? null;
@@ -188,9 +225,14 @@ class Register extends SimplePage
                 $companyId = $invitation->company_id;
                 $role = $invitation->role;
             } else {
+                $requestedSlug = is_string($data['company_slug'] ?? null) ? trim($data['company_slug']) : '';
+                $slug = $requestedSlug !== ''
+                    ? $requestedSlug
+                    : CompanySubdomain::generateUnique($data['company_name']);
+
                 $company = Company::create([
                     'name' => $data['company_name'],
-                    'slug' => Str::substr(Str::slug($data['company_name']) ?: 'company', 0, 240).'-'.Str::lower(Str::random(12)),
+                    'slug' => $slug,
                     'plan' => 'free',
                 ]);
 

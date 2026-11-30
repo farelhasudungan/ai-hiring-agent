@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\CompanySubdomain;
 use Database\Factories\JobFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -31,6 +32,21 @@ class Job extends Model
     public function aiScreenings(): HasMany
     {
         return $this->hasMany(AiScreening::class);
+    }
+
+    public function questions(): HasMany
+    {
+        return $this->hasMany(JobQuestion::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    public function portalUrl(): string
+    {
+        return CompanySubdomain::jobUrl($this);
+    }
+
+    public function applyUrl(): string
+    {
+        return CompanySubdomain::applyUrl($this);
     }
 
     /** @return array<string, string> */

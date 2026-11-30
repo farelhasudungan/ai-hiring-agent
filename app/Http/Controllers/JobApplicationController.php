@@ -4,8 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreJobApplicationRequest;
 use App\Models\Candidate;
+use App\Models\Company;
 use App\Models\Job;
+use App\Support\CompanySubdomain;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -20,19 +23,62 @@ class JobApplicationController extends Controller
     {
         abort_unless($job->status === 'open', 404);
 
-        return view('jobs.apply', ['job' => $job->load('company')]);
+        return $this->renderForm($job);
+    }
+
+    public function createForCompany(Company $company, Job $job): View
+    {
+        abort_if(CompanySubdomain::isReserved($company->slug), 404);
+        abort_unless($job->company_id === $company->id && $job->status === 'open', 404);
+
+        return $this->renderForm($job, $company);
     }
 
     public function store(StoreJobApplicationRequest $request, Job $job): RedirectResponse
+    {
+        $this->persistApplication($request, $job);
+
+        return to_route('jobs.apply', $job)->with('application_submitted', true);
+    }
+
+    public function storeForCompany(StoreJobApplicationRequest $request, Company $company, Job $job): RedirectResponse
+    {
+        $this->persistApplication($request, $job, $company);
+
+        return to_route('company.jobs.apply', ['company' => $company, 'job' => $job])
+            ->with('application_submitted', true);
+    }
+
+    protected function renderForm(Job $job, ?Company $company = null): View
+    {
+        $job->load(['company', 'questions']);
+
+        return view('jobs.apply', [
+            'job' => $job,
+            'portalCompany' => $company,
+            'formAction' => $company instanceof Company
+                ? route('company.jobs.applications.store', ['company' => $company, 'job' => $job])
+                : route('jobs.applications.store', $job),
+        ]);
+    }
+
+    protected function persistApplication(StoreJobApplicationRequest $request, Job $job, ?Company $company = null): void
     {
         $data = $request->validated();
         $disk = Storage::disk();
         $storedPaths = [];
 
         try {
-            DB::transaction(function () use ($data, $job, $disk, &$storedPaths): void {
+            DB::transaction(function () use ($request, $data, $job, $company, $disk, &$storedPaths): void {
                 // Recheck under a lock: a form opened earlier may now be closed.
-                $openJob = Job::query()->whereKey($job->id)->where('status', 'open')->lockForUpdate()->firstOrFail();
+                $openJob = Job::query()
+                    ->whereKey($job->id)
+                    ->where('status', 'open')
+                    ->when($company instanceof Company, fn ($query) => $query->where('company_id', $company->id))
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                $candidateProfile = $this->buildCandidateProfile($data);
 
                 // Do not overwrite an existing candidate based on an unverified public email.
                 $candidate = Candidate::create([
@@ -51,6 +97,7 @@ class JobApplicationController extends Controller
                     'source' => 'form',
                     'status' => 'received',
                     'submitted_at' => now(),
+                    'candidate_profile' => $candidateProfile,
                 ]);
 
                 $directory = "applications/{$openJob->company_id}/{$application->id}";
@@ -92,6 +139,84 @@ class JobApplicationController extends Controller
                     ]);
                 }
 
+                $questions = $openJob->questions()->get();
+                $submittedAnswers = is_array($data['answers'] ?? null) ? $data['answers'] : [];
+
+                foreach ($questions as $question) {
+                    $rawAnswer = $submittedAnswers[$question->id] ?? null;
+
+                    if ($question->type === 'file') {
+                        $uploaded = $request->file("answers.{$question->id}");
+
+                        if (! $uploaded instanceof UploadedFile) {
+                            continue;
+                        }
+
+                        $fileName = $uploaded->hashName();
+                        $filePath = $directory.'/'.$fileName;
+                        $storedPaths[] = $filePath;
+
+                        if ($disk->putFileAs($directory, $uploaded, $fileName, ['visibility' => 'private']) === false) {
+                            throw new RuntimeException("Berkas untuk {$question->label} tidak dapat disimpan.");
+                        }
+
+                        $document = $application->documents()->create([
+                            'type' => 'portfolio',
+                            'file_name' => Str::limit(basename($uploaded->getClientOriginalName()), 255, ''),
+                            'file_path' => $filePath,
+                            'mime_type' => $uploaded->getMimeType(),
+                            'size_bytes' => $uploaded->getSize(),
+                            'parsing_status' => 'pending',
+                        ]);
+
+                        $application->answers()->create([
+                            'job_question_id' => $question->id,
+                            'question_label' => $question->label,
+                            'question_type' => $question->type,
+                            'answer_text' => $document->file_name,
+                            'document_id' => $document->id,
+                        ]);
+
+                        continue;
+                    }
+
+                    if ($question->type === 'checkbox') {
+                        $values = is_array($rawAnswer)
+                            ? array_values(array_unique(array_filter(array_map(
+                                static fn (mixed $item): string => trim((string) $item),
+                                $rawAnswer,
+                            ), static fn (string $item): bool => $item !== '')))
+                            : [];
+
+                        if ($values === []) {
+                            continue;
+                        }
+
+                        $application->answers()->create([
+                            'job_question_id' => $question->id,
+                            'question_label' => $question->label,
+                            'question_type' => $question->type,
+                            'answer_text' => implode(', ', $values),
+                            'answer_json' => $values,
+                        ]);
+
+                        continue;
+                    }
+
+                    $textValue = is_scalar($rawAnswer) ? trim((string) $rawAnswer) : '';
+
+                    if ($textValue === '') {
+                        continue;
+                    }
+
+                    $application->answers()->create([
+                        'job_question_id' => $question->id,
+                        'question_label' => $question->label,
+                        'question_type' => $question->type,
+                        'answer_text' => $textValue,
+                    ]);
+                }
+
                 $application->activityLogs()->create([
                     'candidate_id' => $candidate->id,
                     'action' => 'created',
@@ -120,7 +245,36 @@ class JobApplicationController extends Controller
 
             throw $exception;
         }
+    }
 
-        return to_route('jobs.apply', $job)->with('application_submitted', true);
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>|null
+     */
+    protected function buildCandidateProfile(array $data): ?array
+    {
+        $profile = [];
+
+        if (filled($data['current_location'] ?? null)) {
+            $profile['current_location'] = trim((string) $data['current_location']);
+        }
+
+        if (filled($data['headline'] ?? null)) {
+            $profile['headline'] = trim((string) $data['headline']);
+        }
+
+        $experiences = is_array($data['work_experiences'] ?? null) ? array_values($data['work_experiences']) : [];
+
+        if ($experiences !== []) {
+            $profile['work_experiences'] = $experiences;
+        }
+
+        $educations = is_array($data['educations'] ?? null) ? array_values($data['educations']) : [];
+
+        if ($educations !== []) {
+            $profile['educations'] = $educations;
+        }
+
+        return $profile === [] ? null : $profile;
     }
 }

@@ -36,7 +36,18 @@
                 @if (($data['company_mode'] ?? '') === 'join')
                     <x-auth-input field="invitation" label="Kode atau link undangan" placeholder="Tempel undangan dari admin tim" autocomplete="off" required hint="Gunakan email yang sama dengan penerima undangan. Undangan berlaku selama 7 hari." />
                 @else
-                    <x-auth-input field="company_name" label="Nama perusahaan" placeholder="Contoh: Studio Nusantara" autocomplete="organization" required maxlength="255" hint="Anda akan menjadi admin perusahaan. Mulai dengan paket Free." />
+                    <x-auth-input field="company_name" label="Nama perusahaan" placeholder="Contoh: Mercor" autocomplete="organization" required maxlength="255" hint="Anda akan menjadi admin perusahaan. Mulai dengan paket Free." />
+                    <div>
+                        <label for="auth-company_slug" class="mb-2 block text-sm font-medium text-ink">Subdomain portal karier <span class="font-normal text-muted">(opsional)</span></label>
+                        <div class="flex items-stretch overflow-hidden rounded-2xl border border-hairline bg-canvas focus-within:border-ink">
+                            <input id="auth-company_slug" type="text" wire:model.live.debounce.250ms="data.company_slug" placeholder="{{ $this->previewSubdomain }}" maxlength="63" autocomplete="off"
+                                class="min-h-14 min-w-0 flex-1 bg-transparent px-4 py-3 text-base text-ink outline-none placeholder:text-smoke-gray"
+                                aria-describedby="auth-company_slug-hint" aria-invalid="{{ $errors->has('data.company_slug') ? 'true' : 'false' }}">
+                            <span class="flex shrink-0 items-center border-l border-hairline bg-surface px-3.5 text-sm text-muted">.{{ $this->tenantBaseDomain }}</span>
+                        </div>
+                        @error('data.company_slug')<p class="mt-2 text-sm text-ink" role="alert">{{ $message }}</p>@enderror
+                        <p id="auth-company_slug-hint" class="mt-2 text-xs leading-relaxed text-muted">Kosongkan untuk dibuat otomatis dari nama perusahaan. Portal Anda akan aktif di <span class="font-medium text-ink">{{ $this->previewSubdomain }}.{{ $this->tenantBaseDomain }}</span>.</p>
+                    </div>
                 @endif
             @endif
         </div>

@@ -2,9 +2,23 @@
 
 use App\Http\Controllers\Api\ChatAiController;
 use App\Http\Controllers\ChatSessionController;
+use App\Http\Controllers\CompanyPortalController;
 use App\Http\Controllers\JobApplicationController;
 use App\Http\Controllers\PageController;
+use App\Support\CompanySubdomain;
 use Illuminate\Support\Facades\Route;
+
+Route::domain('{company:slug}.'.CompanySubdomain::baseDomain())
+    ->where(['company' => '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'])
+    ->name('company.')
+    ->group(function (): void {
+        Route::get('/', [CompanyPortalController::class, 'index'])->name('portal');
+        Route::get('/jobs/{job}', [CompanyPortalController::class, 'show'])->whereNumber('job')->name('jobs.show');
+        Route::get('/jobs/{job}/apply', [JobApplicationController::class, 'createForCompany'])
+            ->whereNumber('job')->name('jobs.apply');
+        Route::post('/jobs/{job}/apply', [JobApplicationController::class, 'storeForCompany'])
+            ->whereNumber('job')->middleware('throttle:5,1')->name('jobs.applications.store');
+    });
 
 Route::get('/', [PageController::class, 'index'])->name('home');
 Route::get('/about', [PageController::class, 'about'])->name('about');

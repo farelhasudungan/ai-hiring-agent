@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable([
     'company_id', 'candidate_id', 'job_id', 'source', 'status', 'latest_match_score',
     'latest_ai_status', 'latest_ai_at', 'submitted_at', 'reviewed_at', 'reviewed_by', 'notes',
+    'candidate_profile',
 ])]
 class Application extends Model
 {
@@ -93,6 +94,11 @@ class Application extends Model
         return $this->hasMany(ActivityLog::class);
     }
 
+    public function answers(): HasMany
+    {
+        return $this->hasMany(ApplicationAnswer::class)->orderBy('id');
+    }
+
     /** @return array<string, string> */
     protected function casts(): array
     {
@@ -105,6 +111,7 @@ class Application extends Model
             'submitted_at' => 'datetime',
             'reviewed_at' => 'datetime',
             'reviewed_by' => 'integer',
+            'candidate_profile' => 'array',
         ];
     }
 }

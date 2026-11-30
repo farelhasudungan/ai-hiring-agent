@@ -7,10 +7,7 @@
 
 import hljs from 'highlight.js/lib/core';
 import bash from 'highlight.js/lib/languages/bash';
-<<<<<<< HEAD
 import csharp from 'highlight.js/lib/languages/csharp';
-=======
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
 import css from 'highlight.js/lib/languages/css';
 import javascript from 'highlight.js/lib/languages/javascript';
 import json from 'highlight.js/lib/languages/json';
@@ -20,11 +17,7 @@ import sql from 'highlight.js/lib/languages/sql';
 import typescript from 'highlight.js/lib/languages/typescript';
 import xml from 'highlight.js/lib/languages/xml';
 
-<<<<<<< HEAD
 const LANGUAGES = { bash, csharp, css, javascript, json, php, python, sql, typescript, xml };
-=======
-const LANGUAGES = { bash, css, javascript, json, php, python, sql, typescript, xml };
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
 
 Object.entries(LANGUAGES).forEach(([name, definition]) => hljs.registerLanguage(name, definition));
 
@@ -80,7 +73,6 @@ async function copyCode(button) {
     }, 1500);
 }
 
-<<<<<<< HEAD
 function focusCodeBlock(targetId) {
     const target = document.getElementById(targetId);
     const card = target?.closest('[data-code-block]') ?? target;
@@ -99,8 +91,6 @@ function focusCodeBlock(targetId) {
     }, 1600));
 }
 
-=======
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
 export function initCodeVisualizer() {
     highlightAll();
 
@@ -115,7 +105,6 @@ export function initCodeVisualizer() {
     observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 
     document.addEventListener('click', (event) => {
-<<<<<<< HEAD
         const jumpLink = event.target.closest?.('[data-code-jump]');
 
         if (jumpLink) {
@@ -125,8 +114,6 @@ export function initCodeVisualizer() {
             return;
         }
 
-=======
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
         const button = event.target.closest?.('[data-code-copy]');
 
         if (button) {

@@ -204,7 +204,6 @@ function appendUserBubble(prompt) {
     scrollToLatest();
 }
 
-<<<<<<< HEAD
 function sanitizeLinkUrl(rawUrl) {
     const trimmed = rawUrl.trim();
 
@@ -409,8 +408,6 @@ function renderStreamMarkdown(container, rawText) {
     container.replaceChildren(fragment);
 }
 
-=======
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
 function appendAssistantBubble() {
     const template = root()?.querySelector('[data-chat-assistant-template]');
     const node = template?.content?.firstElementChild?.cloneNode(true);
@@ -498,10 +495,7 @@ async function readStream(body, live) {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-<<<<<<< HEAD
     let streamedText = '';
-=======
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
     let metadata = null;
 
     const handleBlock = (block) => {
@@ -528,7 +522,6 @@ async function readStream(body, live) {
         }
 
         if (typeof payload.chunk === 'string') {
-<<<<<<< HEAD
             streamedText = streamedText === ''
                 ? payload.chunk.replace(/^[\r\n]+/, '')
                 : `${streamedText}${payload.chunk}`;
@@ -538,14 +531,6 @@ async function readStream(body, live) {
                 if (live?.text) {
                     renderStreamMarkdown(live.text, streamedText);
                 }
-=======
-            const isFirstText = (live?.text?.textContent ?? '') === '';
-            const chunk = isFirstText ? payload.chunk.replace(/^[\r\n]+/, '') : payload.chunk;
-
-            if (chunk !== '') {
-                live?.typing?.remove();
-                live?.text?.append(document.createTextNode(chunk));
->>>>>>> 909817468844d1b770976988193e86bfd55fe033
                 scrollToLatest();
             }
 
