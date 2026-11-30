@@ -21,7 +21,11 @@
                     <span class="text-xs text-muted">{{ $message->created_at->format('H:i:s') }}</span>
                 </div>
 
-                <div class="text-sm leading-relaxed whitespace-pre-line">{{ $message->content }}</div>
+                @if($message->role === 'user')
+                    <div class="text-sm leading-relaxed whitespace-pre-line">{{ trim($message->content) }}</div>
+                @else
+                    <div class="chat-markdown text-sm leading-relaxed">{{ \App\Support\ChatMarkdown::toHtml($message->content) }}</div>
+                @endif
 
                 @if($message->toolExecutionLogs->isNotEmpty())
                     <div class="mt-4 space-y-3">
