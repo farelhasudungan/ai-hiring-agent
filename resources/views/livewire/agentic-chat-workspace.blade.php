@@ -89,6 +89,7 @@
                                         @endforeach
                                     </p>
                                 @endif
+<<<<<<< HEAD
                                 @if($message['role'] === 'user')
                                     @if($message['text'] !== '')
                                         <div class="whitespace-pre-line">{{ $message['text'] }}</div>
@@ -123,6 +124,13 @@
                                             </a>
                                         @endif
                                     @endforeach
+=======
+                                @if($message['text'] !== '')
+                                    <div class="whitespace-pre-line">{{ $message['text'] }}</div>
+                                @endif
+                                @if($message['languages'] !== [])
+                                    <p class="text-xs text-muted">Kode selengkapnya ada di panel Code Visualizer.</p>
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
                                 @endif
                             </div>
                         </div>
@@ -213,6 +221,7 @@
             <div class="flex-1 overflow-y-auto px-3 py-3">
                 @forelse($codeBlocks as $block)
                     @php
+<<<<<<< HEAD
                         $blockKey = 'code-'.$block['message_id'].'-'.$block['index'];
                         $lineCount = $block['lines'];
                     @endphp
@@ -222,6 +231,12 @@
                         wire:key="{{ $blockKey }}"
                         data-code-block
                     >
+=======
+                        $blockKey = 'code-'.$block['message_id'].'-'.$loop->index;
+                        $lineCount = substr_count($block['code'], "\n") + 1;
+                    @endphp
+                    <article class="mb-3 overflow-hidden rounded-2xl border border-hairline bg-elevated" wire:key="{{ $blockKey }}" data-code-block>
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
                         <header class="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
                             <span class="mini-tag">{{ $block['label'] }}</span>
                             <button
@@ -264,12 +279,20 @@
         <div class="flex justify-start" data-chat-optimistic>
             <div class="flex min-w-0 max-w-[90%] flex-col gap-1.5 rounded-card bg-surface px-4 py-3 text-sm leading-relaxed break-words text-ink sm:max-w-[85%]">
                 <p class="text-[10px] tracking-[0.12em] text-muted uppercase">Asisten Roku</p>
+<<<<<<< HEAD
                 <div class="chat-markdown empty:hidden" data-chat-stream-text></div>
                 <span class="inline-flex items-center gap-1 self-start py-1" data-chat-typing aria-hidden="true">
                     <span class="size-1.5 animate-bounce rounded-full bg-muted"></span>
                     <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms]"></span>
                     <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms]"></span>
                 </span>
+=======
+                <div class="whitespace-pre-line"><span data-chat-stream-text></span><span class="inline-flex items-center gap-1 align-middle" data-chat-typing aria-hidden="true">
+                    <span class="size-1.5 animate-bounce rounded-full bg-muted"></span>
+                    <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms]"></span>
+                    <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms]"></span>
+                </span></div>
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
             </div>
         </div>
     </template>

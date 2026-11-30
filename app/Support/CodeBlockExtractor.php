@@ -12,7 +12,11 @@ final class CodeBlockExtractor
 
     /** Languages bundled into the frontend highlighter. */
     private const KNOWN_LANGUAGES = [
+<<<<<<< HEAD
         'php', 'javascript', 'typescript', 'xml', 'css', 'json', 'bash', 'python', 'sql', 'csharp',
+=======
+        'php', 'javascript', 'typescript', 'xml', 'css', 'json', 'bash', 'python', 'sql',
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     ];
 
     /** @var array<string, string> */
@@ -25,8 +29,11 @@ final class CodeBlockExtractor
         'sh' => 'bash',
         'shell' => 'bash',
         'py' => 'python',
+<<<<<<< HEAD
         'cs' => 'csharp',
         'c#' => 'csharp',
+=======
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     ];
 
     /**
@@ -43,6 +50,7 @@ final class CodeBlockExtractor
         $blocks = [];
 
         foreach ($matches as $match) {
+<<<<<<< HEAD
             $block = self::buildBlock($match[1], $match[2]);
 
             if ($block !== null) {
@@ -106,6 +114,24 @@ final class CodeBlockExtractor
         self::appendTextSegment($segments, substr($normalized, $cursor));
 
         return $segments;
+=======
+            $code = rtrim(str_replace("\r\n", "\n", $match[2]), "\n");
+
+            if (trim($code) === '') {
+                continue;
+            }
+
+            $label = self::label($match[1]);
+
+            $blocks[] = [
+                'label' => $label,
+                'language' => self::highlightLanguage($label),
+                'code' => $code,
+            ];
+        }
+
+        return $blocks;
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     }
 
     /**
@@ -116,6 +142,7 @@ final class CodeBlockExtractor
     {
         $normalized = str_replace(["\r\n", "\r"], "\n", $content);
         $text = preg_replace(self::FENCE_PATTERN, '', $normalized) ?? $normalized;
+<<<<<<< HEAD
 
         return self::cleanTextChunk($text);
     }
@@ -167,6 +194,11 @@ final class CodeBlockExtractor
         $collapsedWhitespace = preg_replace("/\n[ \t]+(?=\n)/", "\n", $text) ?? $text;
 
         return trim(preg_replace("/\n{3,}/", "\n\n", $collapsedWhitespace) ?? $collapsedWhitespace);
+=======
+        $text = preg_replace("/\n[ \t]+(?=\n)/", "\n", $text) ?? $text;
+
+        return trim(preg_replace("/\n{3,}/", "\n\n", $text) ?? $text);
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     }
 
     /**

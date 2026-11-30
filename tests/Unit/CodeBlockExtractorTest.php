@@ -86,6 +86,7 @@ test('every challenge language maps to a highlightable grammar', function (strin
     ['bash', 'bash'],
     ['python', 'python'],
     ['sql', 'sql'],
+<<<<<<< HEAD
     ['csharp', 'csharp'],
 ]);
 
@@ -96,6 +97,10 @@ test('csharp aliases map to the csharp grammar', function (string $fence) {
         ->and($blocks[0]['language'])->toBe('csharp');
 })->with(['cs', 'c#']);
 
+=======
+]);
+
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
 test('a mixed response keeps every block with its own language', function () {
     $response = <<<'MD'
 Berikut beberapa contoh:
@@ -160,6 +165,7 @@ test('textWithoutCode collapses CRLF and whitespace-only lines around removed bl
 
     expect($text)->toBe("Berikut implementasinya:\n\nTerima kasih.");
 });
+<<<<<<< HEAD
 
 test('segments partitions prose and indexed code blocks in order', function () {
     $segments = CodeBlockExtractor::segments(
@@ -178,3 +184,5 @@ test('segments partitions prose and indexed code blocks in order', function () {
         ])
         ->and($segments[2])->toBe(['type' => 'text', 'text' => "### Penjelasan:\n1. Baris pertama"]);
 });
+=======
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033

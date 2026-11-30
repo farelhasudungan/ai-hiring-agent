@@ -568,7 +568,11 @@ test('the cancel action is only offered while processing', function () {
     expect($component->html())->not->toContain('data-chat-cancel');
 });
 
+<<<<<<< HEAD
 test('chat bubbles render user text plainly and assistant responses as safe markdown without empty text blocks', function () {
+=======
+test('chat bubbles wrap message text directly with pre-line without empty text blocks', function () {
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
     ChatMessage::factory()->create([
         'chat_session_id' => $session->id,
@@ -577,7 +581,11 @@ test('chat bubbles render user text plainly and assistant responses as safe mark
     ]);
     ChatMessage::factory()->assistant()->create([
         'chat_session_id' => $session->id,
+<<<<<<< HEAD
         'content' => "\n### Penjelasan:\n1. **`using System;`**\nMengimpor namespace `System`.\n",
+=======
+        'content' => "\nJawaban asisten\n",
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
     ]);
     ChatMessage::factory()->assistant()->create([
         'chat_session_id' => $session->id,
@@ -591,6 +599,7 @@ test('chat bubbles render user text plainly and assistant responses as safe mark
         ->html();
 
     expect($html)->toContain('<div class="whitespace-pre-line">Pertanyaan kandidat</div>')
+<<<<<<< HEAD
         ->and($html)->toContain('<div class="chat-markdown"><h3>Penjelasan:</h3>')
         ->and($html)->toContain('<strong><code>using System;</code></strong><br>')
         ->and($html)->not->toContain('<div class="whitespace-pre-line"></div>')
@@ -622,4 +631,8 @@ test('assistant bubbles link extracted code blocks in place to matching code vis
         ->toContain('id="code-'.$second->id.'-0-card"')
         ->toContain('Kode sql di Code Visualizer')
         ->toContain('language-csharp');
+=======
+        ->and($html)->toContain('<div class="whitespace-pre-line">Jawaban asisten</div>')
+        ->and($html)->not->toContain('<div class="whitespace-pre-line"></div>');
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
 });

@@ -108,8 +108,11 @@
     .auth-input-invalid { @apply border-ink; }
     .auth-company-option { @apply flex cursor-pointer items-start gap-3 rounded-2xl border border-hairline p-4 transition-colors hover:bg-fog; }
     .auth-company-option.is-selected { @apply border-ink bg-surface; }
+<<<<<<< HEAD
 <<<<<<< Updated upstream
 =======
+=======
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
 
     /* highlight.js token colors, mapped onto the Roku palette. */
     .hljs { @apply bg-transparent text-ink; }
@@ -124,6 +127,7 @@
     html[data-theme="dark"] .hljs-type,
     html[data-theme="dark"] .hljs-tag,
     html[data-theme="dark"] .hljs-name { color: var(--color-blush-peach); }
+<<<<<<< HEAD
 
     /* Rendered markdown inside assistant chat bubbles. */
     .chat-markdown { @apply min-w-0 text-sm leading-relaxed text-ink; }
@@ -177,6 +181,8 @@
     .chat-markdown th, .chat-markdown td { border: 1px solid var(--color-hairline); padding: 0.375rem 0.625rem; text-align: left; }
     .chat-markdown th { background-color: var(--color-canvas); font-weight: 500; color: var(--color-ink); }
 >>>>>>> Stashed changes
+=======
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
 }
 
 /* Only the auth surface uses the landing-page design; panel styles stay untouched. */

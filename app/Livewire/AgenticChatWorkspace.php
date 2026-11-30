@@ -4,7 +4,10 @@ namespace App\Livewire;
 
 use App\Models\ChatSession;
 use App\Models\User;
+<<<<<<< HEAD
 use App\Support\ChatMarkdown;
+=======
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
 use App\Support\CodeBlockExtractor;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
@@ -161,6 +164,7 @@ class AgenticChatWorkspace extends Component
             : collect();
 
         $codeBlocks = [];
+<<<<<<< HEAD
 
         $displayMessages = $messages->map(function ($message) use (&$codeBlocks): array {
             if ($message->role === 'user') {
@@ -206,6 +210,36 @@ class AgenticChatWorkspace extends Component
                 'text' => '',
                 'segments' => $segments,
                 'languages' => array_values(array_unique(array_column($messageCodeBlocks, 'label'))),
+=======
+        $codeBlocksByMessage = [];
+
+        foreach ($messages as $message) {
+            if ($message->role !== 'assistant') {
+                continue;
+            }
+
+            $blocks = CodeBlockExtractor::extract($message->content);
+
+            if ($blocks === []) {
+                continue;
+            }
+
+            $codeBlocksByMessage[$message->id] = $blocks;
+
+            foreach ($blocks as $block) {
+                $codeBlocks[] = ['message_id' => $message->id] + $block;
+            }
+        }
+
+        $displayMessages = $messages->map(function ($message) use ($codeBlocksByMessage): array {
+            $blocks = $codeBlocksByMessage[$message->id] ?? [];
+
+            return [
+                'id' => $message->id,
+                'role' => $message->role,
+                'text' => $blocks === [] ? trim($message->content) : CodeBlockExtractor::textWithoutCode($message->content),
+                'languages' => array_values(array_unique(array_column($blocks, 'label'))),
+>>>>>>> 909817468844d1b770976988193e86bfd55fe033
             ];
         });
 
