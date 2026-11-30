@@ -253,3 +253,172 @@ test('guests cannot use the browser stream endpoint', function () {
     $this->post(route('agentic-chat.stream'), ['prompt' => 'Halo'])
         ->assertRedirect(route('filament.admin.auth.login'));
 });
+
+// ── Reactive prompt and loading state ──────────────────────────────────────
+
+test('a valid prompt is handed to the streaming transport and clears the composer', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Susun 3 pertanyaan wawancara backend.')
+        ->call('sendPrompt')
+        ->assertHasNoErrors()
+        ->assertSet('prompt', '')
+        ->assertSet('lastPrompt', 'Susun 3 pertanyaan wawancara backend.')
+        ->assertSet('isProcessing', true)
+        ->assertDispatched('stream-requested', prompt: 'Susun 3 pertanyaan wawancara backend.');
+});
+
+test('the prompt is trimmed before it is submitted', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', '   Halo Roku   ')
+        ->call('sendPrompt')
+        ->assertSet('lastPrompt', 'Halo Roku');
+});
+
+test('an empty prompt is rejected and keeps the composer idle', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', '    ')
+        ->call('sendPrompt')
+        ->assertHasErrors(['prompt' => 'required'])
+        ->assertSet('isProcessing', false)
+        ->assertNotDispatched('stream-requested');
+});
+
+test('a prompt longer than 1000 characters is rejected', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', str_repeat('a', 1001))
+        ->call('sendPrompt')
+        ->assertHasErrors(['prompt' => 'max'])
+        ->assertNotDispatched('stream-requested');
+});
+
+test('a second submission is ignored while the first one is still processing', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan pertama')
+        ->call('sendPrompt')
+        ->assertDispatched('stream-requested', prompt: 'Pertanyaan pertama');
+
+    $component
+        ->set('prompt', 'Pertanyaan kedua')
+        ->call('sendPrompt')
+        ->assertNotDispatched('stream-requested')
+        ->assertSet('isProcessing', true)
+        ->assertSet('lastPrompt', 'Pertanyaan pertama');
+});
+
+test('the processing state is released after a persisted answer', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('conversationCompleted', $session->id)
+        ->assertSet('isProcessing', false)
+        ->assertSet('sessionId', $session->id)
+        ->assertDispatched('chat-sessions-refreshed');
+});
+
+test('the processing state is released after a failure and offers a retry', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('conversationFailed', 'Layanan LLM tidak dapat dihubungi.')
+        ->assertSet('isProcessing', false)
+        ->assertSet('errorMessage', 'Layanan LLM tidak dapat dihubungi.')
+        ->assertSee('Ulangi');
+
+    $component->call('retryPrompt')
+        ->assertDispatched('stream-requested', prompt: 'Pertanyaan')
+        ->assertSet('isProcessing', true)
+        ->assertSet('errorMessage', null);
+});
+
+test('the composer exposes genuine Livewire loading behaviour', function () {
+    $this->actingAs($this->user)
+        ->get(route('agentic-chat.workspace'))
+        ->assertOk()
+        ->assertSee('wire:submit="sendPrompt"', false)
+        ->assertSee('wire:model="prompt"', false)
+        ->assertSee('wire:loading.attr="disabled"', false)
+        ->assertSee('wire:target="sendPrompt"', false)
+        ->assertSee('data-chat-counter', false)
+        ->assertSee('maxlength="1000"', false);
+});
+
+// ── Challenge 2: code visualizer ───────────────────────────────────────────
+
+test('assistant code blocks are rendered in the code visualizer', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => "Berikut contohnya:\n\n```php\nclass CandidateController\n{\n    public function index()\n    {\n        return Candidate::query()->get();\n    }\n}\n```\n",
+    ]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->call('selectSession', $session->id)
+        ->assertSee('Berikut contohnya:')
+        ->assertSee('data-code-block', false)
+        ->assertSee('language-php', false)
+        ->assertSee('class CandidateController', false)
+        ->assertSee('data-code-copy', false);
+});
+
+test('every code block in a response gets its own visualizer card', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => "```javascript\nconst a = 1;\n```\n\n```sql\nselect 1;\n```",
+    ]);
+
+    $this->actingAs($this->user);
+    $html = Livewire::test(AgenticChatWorkspace::class)->call('selectSession', $session->id)->html();
+
+    expect(substr_count($html, 'data-code-block'))->toBe(2)
+        ->and($html)->toContain('language-javascript')
+        ->and($html)->toContain('language-sql');
+});
+
+test('the code visualizer shows an empty state when a conversation has no code', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => 'Kandidat ini cocok untuk tahap wawancara teknis.',
+    ]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->call('selectSession', $session->id)
+        ->assertSee('Belum ada blok kode pada obrolan ini.');
+});
+
+test('model output is escaped and never injected as executable markup', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => "<img src=x onerror=alert(1)>\n\n```html\n<script>alert(1)</script>\n```",
+    ]);
+
+    $this->actingAs($this->user);
+    $html = Livewire::test(AgenticChatWorkspace::class)->call('selectSession', $session->id)->html();
+
+    expect($html)->not->toContain('<img src=x onerror=alert(1)>')
+        ->and($html)->not->toContain('<script>alert(1)</script>')
+        ->and($html)->toContain('&lt;img src=x onerror=alert(1)&gt;')
+        ->and($html)->toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+});

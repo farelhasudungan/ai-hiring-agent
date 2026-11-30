@@ -1,28 +1,30 @@
 /**
  * Progressive SSE transport for the Agentic Chat workspace.
  *
- * The Livewire component owns persisted state; this module only streams the
- * answer into the DOM and then asks Livewire to re-render from the database.
+ * Livewire owns validation, the submission gate (`isProcessing`) and the
+ * persistence trigger; this module only streams the answer into the DOM and
+ * reports the outcome back through Livewire methods, so the disabled state and
+ * loading copy are never decorative.
  */
+
+const STREAM_TIMEOUT_MS = 120_000;
 
 const state = {
     controller: null,
     streaming: false,
-    lastPrompt: '',
+    timedOut: false,
 };
+
+let composerLock = null;
 
 const selectors = {
     root: '[data-agentic-chat]',
-    panel: '[data-chat-panel]',
     messages: '[data-chat-messages]',
     form: '[data-chat-form]',
     input: '[data-chat-input]',
     send: '[data-chat-send]',
-    sendLabel: '[data-chat-send-label]',
+    counter: '[data-chat-counter]',
     status: '[data-chat-status]',
-    error: '[data-chat-error]',
-    errorMessage: '[data-chat-error-message]',
-    retry: '[data-chat-retry]',
     session: '[data-chat-session]',
     newChat: '[data-chat-new]',
     optimistic: '[data-chat-optimistic]',
@@ -37,9 +39,11 @@ const selectors = {
 
 const root = () => document.querySelector(selectors.root);
 const messages = () => root()?.querySelector(selectors.messages);
+const wire = () => root()?.$wire;
 
 function setText(selector, value) {
     const element = root()?.querySelector(selector);
+
     if (element) {
         element.textContent = value === null || value === undefined || value === '' ? '—' : String(value);
     }
@@ -47,46 +51,9 @@ function setText(selector, value) {
 
 function setStatus(message) {
     const element = root()?.querySelector(selectors.status);
+
     if (element) {
         element.textContent = message;
-    }
-}
-
-function setBusy(busy) {
-    const panel = root()?.querySelector(selectors.panel);
-    const button = root()?.querySelector(selectors.send);
-    const label = root()?.querySelector(selectors.sendLabel);
-
-    panel?.setAttribute('aria-busy', String(busy));
-
-    if (button) {
-        button.disabled = busy;
-    }
-
-    if (label) {
-        label.textContent = busy ? 'Mengirim…' : 'Kirim';
-    }
-}
-
-function showError(message) {
-    const box = root()?.querySelector(selectors.error);
-    const text = root()?.querySelector(selectors.errorMessage);
-
-    if (!box || !text) {
-        return;
-    }
-
-    text.textContent = message;
-    box.classList.remove('hidden');
-    box.classList.add('flex');
-}
-
-function clearError() {
-    const box = root()?.querySelector(selectors.error);
-
-    if (box) {
-        box.classList.add('hidden');
-        box.classList.remove('flex');
     }
 }
 
@@ -96,6 +63,55 @@ function scrollToLatest() {
     if (container) {
         container.scrollTop = container.scrollHeight;
     }
+}
+
+function updateCounter(input) {
+    const counter = root()?.querySelector(selectors.counter);
+
+    if (counter && input) {
+        counter.textContent = String(input.value.length);
+    }
+}
+
+const sendButton = () => root()?.querySelector(selectors.send);
+
+/**
+ * Livewire releases its own submit button as soon as its request ends, which is
+ * before the SSE stream finishes. Hold the button disabled for the whole pending
+ * operation by re-asserting the lock whenever Livewire clears it.
+ */
+function lockComposer() {
+    const button = sendButton();
+
+    if (button) {
+        button.disabled = true;
+    }
+
+    composerLock?.disconnect();
+    composerLock = new MutationObserver(() => {
+        const current = sendButton();
+
+        if (current && state.streaming && !current.disabled) {
+            current.disabled = true;
+        }
+    });
+    composerLock.observe(root(), { attributes: true, attributeFilter: ['disabled'], subtree: true });
+}
+
+function unlockComposer() {
+    composerLock?.disconnect();
+    composerLock = null;
+
+    const button = sendButton();
+
+    if (button) {
+        button.disabled = false;
+    }
+}
+
+function autoGrow(input) {
+    input.style.height = 'auto';
+    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
 }
 
 function appendUserBubble(prompt) {
@@ -158,36 +174,40 @@ function parseEventBlock(block) {
     return { event, data: data.join('\n') };
 }
 
+/**
+ * Hand the persisted session back to Livewire so the panel re-renders from the
+ * database and the processing flag is released.
+ */
 async function syncWithServer(sessionId) {
-    const element = root();
-    const componentId = element?.getAttribute('wire:id');
-    const component = componentId ? window.Livewire?.find(componentId) : null;
+    const component = wire();
 
-    if (!sessionId || !component?.conversationCompleted) {
+    if (!sessionId || !component) {
         window.location.reload();
 
         return;
     }
 
     try {
-        await component.conversationCompleted(sessionId);
+        await component.call('conversationCompleted', sessionId);
     } catch {
         window.location.reload();
     }
 }
 
-async function finish(metadata, live) {
-    live?.typing?.remove();
+async function reportFailure(message) {
+    setStatus('Permintaan gagal.');
 
-    if (metadata) {
-        updateMeta(metadata);
+    const component = wire();
+
+    if (!component) {
+        return;
     }
 
-    setStatus('Jawaban selesai diterima.');
-    await syncWithServer(metadata?.session_id);
-    removeOptimisticBubbles();
-    scrollToLatest();
-    root()?.querySelector(selectors.input)?.focus();
+    try {
+        await component.call('conversationFailed', message);
+    } catch {
+        window.location.reload();
+    }
 }
 
 async function readStream(body, live) {
@@ -252,9 +272,7 @@ async function readStream(body, live) {
             buffer = buffer.slice(boundary + 2);
 
             if (handleBlock(block)) {
-                await finish(metadata, live);
-
-                return;
+                return metadata;
             }
 
             boundary = buffer.indexOf('\n\n');
@@ -262,55 +280,35 @@ async function readStream(body, live) {
     }
 
     if (buffer.trim() !== '' && handleBlock(buffer)) {
-        await finish(metadata, live);
-
-        return;
+        return metadata;
     }
 
     throw new Error('Streaming berakhir tanpa penanda selesai. Silakan ulangi permintaan.');
 }
 
-async function sendPrompt(rawPrompt) {
+async function startStream({ prompt, sessionId }) {
     const element = root();
+    const promptText = typeof prompt === 'string' ? prompt.trim() : '';
 
-    if (!element || state.streaming) {
-        return;
-    }
-
-    const prompt = (rawPrompt ?? '').trim();
-
-    if (prompt === '') {
-        showError('Prompt tidak boleh kosong.');
-
-        return;
-    }
-
-    if (prompt.length > 1000) {
-        showError('Prompt tidak boleh lebih dari 1000 karakter.');
-
+    if (!element || state.streaming || promptText === '') {
         return;
     }
 
     state.streaming = true;
-    state.lastPrompt = prompt;
-    clearError();
-    setBusy(true);
-
-    const input = element.querySelector(selectors.input);
-
-    if (input) {
-        input.value = '';
-        autoGrow(input);
-    }
+    state.timedOut = false;
+    lockComposer();
     setStatus('Menunggu jawaban dari penyedia LLM…');
 
-    appendUserBubble(prompt);
+    appendUserBubble(promptText);
     const live = appendAssistantBubble();
 
     const controller = new AbortController();
-    state.controller = controller;
+    const timeout = window.setTimeout(() => {
+        state.timedOut = true;
+        controller.abort();
+    }, STREAM_TIMEOUT_MS);
 
-    const sessionId = element.dataset.sessionId;
+    state.controller = controller;
 
     try {
         const response = await fetch(element.dataset.streamUrl, {
@@ -321,7 +319,7 @@ async function sendPrompt(rawPrompt) {
                 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]')?.content ?? '',
             },
             body: JSON.stringify({
-                prompt,
+                prompt: promptText,
                 session_id: sessionId ? Number(sessionId) : null,
             }),
             signal: controller.signal,
@@ -333,41 +331,56 @@ async function sendPrompt(rawPrompt) {
             throw new Error(payload.message || 'Permintaan tidak dapat diproses.');
         }
 
-        await readStream(response.body, live);
+        const metadata = await readStream(response.body, live);
+
+        live?.typing?.remove();
+
+        if (metadata) {
+            updateMeta(metadata);
+        }
+
+        setStatus('Jawaban selesai diterima.');
+        removeOptimisticBubbles();
+        await syncWithServer(metadata?.session_id);
+        scrollToLatest();
+        root()?.querySelector(selectors.input)?.focus();
     } catch (error) {
-        if (error.name === 'AbortError') {
-            live?.node?.remove();
-            removeOptimisticBubbles();
+        live?.node?.remove();
+        removeOptimisticBubbles();
+
+        if (error.name === 'AbortError' && !state.timedOut) {
+            // Session switch or navigation cancelled the stream on purpose.
+            await reportFailure('Permintaan dibatalkan.');
 
             return;
         }
 
-        controller.abort();
-        live?.node?.remove();
-        setStatus('Permintaan gagal.');
-        showError(error.message || 'Koneksi ke layanan LLM terputus.');
+        await reportFailure(
+            state.timedOut
+                ? 'Permintaan melebihi batas waktu 120 detik. Silakan ulangi.'
+                : error.message || 'Koneksi ke layanan LLM terputus.'
+        );
     } finally {
+        window.clearTimeout(timeout);
         state.streaming = false;
         state.controller = null;
-        setBusy(false);
+        unlockComposer();
     }
 }
 
-function autoGrow(input) {
-    input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
-}
-
 export function initAgenticChat() {
+    // Livewire dispatches this after `sendPrompt` validates and clears the input.
+    window.addEventListener('stream-requested', (event) => {
+        const detail = event.detail ?? {};
+
+        startStream({ prompt: detail.prompt, sessionId: detail.sessionId ?? null });
+    });
+
     document.addEventListener('submit', (event) => {
-        const form = event.target.closest?.(selectors.form);
-
-        if (!form) {
-            return;
+        // Livewire owns submission (wire:submit); only guard non-Livewire forms.
+        if (event.target.closest?.(selectors.form) && !event.target.hasAttribute('wire:submit')) {
+            event.preventDefault();
         }
-
-        event.preventDefault();
-        sendPrompt(form.querySelector(selectors.input)?.value);
     });
 
     document.addEventListener('keydown', (event) => {
@@ -386,18 +399,12 @@ export function initAgenticChat() {
 
         if (input) {
             autoGrow(input);
+            updateCounter(input);
         }
     });
 
+    // Switching conversations intentionally cancels an in-flight stream.
     document.addEventListener('click', (event) => {
-        if (event.target.closest?.(selectors.retry)) {
-            event.preventDefault();
-            clearError();
-            sendPrompt(state.lastPrompt);
-
-            return;
-        }
-
         if (event.target.closest?.(selectors.newChat) || event.target.closest?.(selectors.session)) {
             state.controller?.abort();
         }

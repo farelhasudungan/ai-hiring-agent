@@ -25,43 +25,13 @@
         </p>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
-        <aside class="rounded-card border border-hairline bg-fog p-3">
-            <button type="button" wire:click="newChat" class="button-primary w-full" data-chat-new>
-                <x-roku-icon name="sparkles" :size="18" />
-                Obrolan baru
-            </button>
-
-            <nav class="mt-3 max-h-[45vh] space-y-1 overflow-y-auto lg:max-h-[calc(100dvh-18rem)]" aria-label="Riwayat obrolan">
-                @forelse($sessions as $item)
-                    <button
-                        type="button"
-                        wire:click="selectSession({{ $item->id }})"
-                        wire:key="session-{{ $item->id }}"
-                        data-chat-session
-                        @class([
-                            'flex w-full flex-col gap-1 rounded-2xl px-3 py-2.5 text-left transition-colors hover:bg-surface',
-                            'bg-surface' => $session?->id === $item->id,
-                        ])
-                        @if($session?->id === $item->id) aria-current="true" @endif
-                    >
-                        <span class="truncate text-sm font-[450]">{{ $item->title ?: 'Obrolan tanpa judul' }}</span>
-                        <span class="text-xs text-muted">
-                            {{ $item->updated_at?->diffForHumans() }} · {{ $item->messages_count }} pesan
-                        </span>
-                    </button>
-                @empty
-                    <p class="px-3 py-4 text-sm leading-6 text-muted">
-                        Belum ada obrolan. Mulai dengan pertanyaan pertama Anda.
-                    </p>
-                @endforelse
-            </nav>
-        </aside>
+    <div class="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start xl:grid-cols-[280px_minmax(0,1fr)_minmax(0,22rem)]">
+        <livewire:chat-session-sidebar :active-session-id="$session?->id" />
 
         <section
-            class="flex min-h-[60vh] flex-col overflow-hidden rounded-card border border-hairline bg-elevated lg:h-[calc(100dvh-14rem)]"
+            class="flex min-h-[60vh] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-elevated lg:h-[calc(100dvh-17rem)]"
             data-chat-panel
-            aria-busy="false"
+            aria-busy="{{ $isProcessing ? 'true' : 'false' }}"
         >
             <header class="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-4 sm:px-6">
                 <div class="min-w-0">
@@ -104,50 +74,135 @@
                     </div>
                 @else
                     @foreach($messages as $message)
-                        <div class="flex {{ $message->role === 'user' ? 'justify-end' : 'justify-start' }}" wire:key="message-{{ $message->id }}">
+                        <div class="flex {{ $message['role'] === 'user' ? 'justify-end' : 'justify-start' }}" wire:key="message-{{ $message['id'] }}">
                             <div @class([
                                 'max-w-[85%] rounded-card px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line',
-                                'bg-ink text-canvas' => $message->role === 'user',
-                                'bg-surface text-ink' => $message->role !== 'user',
+                                'bg-ink text-canvas' => $message['role'] === 'user',
+                                'bg-surface text-ink' => $message['role'] !== 'user',
                             ])>
-                                @if($message->role !== 'user')
-                                    <p class="mb-1 text-[10px] tracking-[0.12em] text-muted uppercase">Asisten Roku</p>
+                                @if($message['role'] !== 'user')
+                                    <p class="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] tracking-[0.12em] text-muted uppercase">
+                                        Asisten Roku
+                                        @foreach($message['languages'] as $language)
+                                            <span class="rounded-full border border-hairline px-1.5 py-0.5 text-[9px] tracking-normal normal-case">{{ $language }}</span>
+                                        @endforeach
+                                    </p>
                                 @endif
-                                {{ $message->content }}
+                                {{ $message['text'] }}
+                                @if($message['languages'] !== [])
+                                    <p class="mt-2 text-xs text-muted">Kode selengkapnya ada di panel Code Visualizer.</p>
+                                @endif
                             </div>
                         </div>
                     @endforeach
                 @endif
             </div>
 
-            <form class="border-t border-hairline px-4 py-4 sm:px-6" data-chat-form novalidate>
+            <form class="border-t border-hairline px-4 py-4 sm:px-6" wire:submit="sendPrompt" data-chat-form novalidate>
                 <label for="chat-prompt" class="sr-only">Prompt untuk asisten rekrutmen</label>
                 <textarea
                     id="chat-prompt"
                     name="prompt"
                     rows="1"
                     maxlength="1000"
+                    wire:model="prompt"
                     data-chat-input
-                    class="auth-input resize-none"
+                    @disabled($isProcessing)
+                    class="auth-input resize-none disabled:opacity-60"
                     placeholder="Tanyakan sesuatu tentang kandidat, CV, atau proses rekrutmen…"
                 ></textarea>
 
                 <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-xs text-muted">Enter untuk kirim · Shift+Enter untuk baris baru · maks. 1000 karakter</p>
-                    <button type="submit" class="button-primary disabled:opacity-60" data-chat-send>
-                        <span data-chat-send-label>Kirim</span>
-                        <x-roku-icon name="arrow-up" :size="18" />
+                    <p class="text-xs text-muted">
+                        Enter untuk kirim · Shift+Enter untuk baris baru ·
+                        <span data-chat-counter>{{ mb_strlen($prompt) }}</span>/1000
+                    </p>
+                    <button
+                        type="submit"
+                        class="button-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+                        data-chat-send
+                        wire:target="sendPrompt"
+                        @disabled($isProcessing)
+                        wire:loading.attr="disabled"
+                    >
+                        <span wire:loading.remove wire:target="sendPrompt" data-chat-send-label>
+                            {{ $isProcessing ? 'AI sedang berpikir…' : 'Kirim' }}
+                        </span>
+                        <span wire:loading wire:target="sendPrompt">Mengirim…</span>
+                        <x-roku-icon name="arrow-up" :size="18" wire:loading.remove wire:target="sendPrompt" />
                     </button>
                 </div>
 
+                @error('prompt')
+                    <p class="mt-2 text-sm text-ink" role="alert" data-chat-validation-error>{{ $message }}</p>
+                @enderror
+
+                @if($isProcessing)
+                    <p class="mt-3 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs text-body" role="status" data-chat-processing>
+                        <span class="size-2 animate-pulse rounded-full bg-ink" aria-hidden="true"></span>
+                        Menunggu jawaban dari penyedia LLM…
+                    </p>
+                @endif
+
                 <p class="sr-only" data-chat-status aria-live="polite"></p>
 
-                <div class="mt-3 hidden items-start justify-between gap-3 rounded-2xl border border-hairline bg-fog px-4 py-3" data-chat-error role="alert">
-                    <p class="text-sm leading-6 text-ink" data-chat-error-message></p>
-                    <button type="button" class="text-link shrink-0" data-chat-retry>Ulangi</button>
-                </div>
+                @if($errorMessage)
+                    <div class="mt-3 flex items-start justify-between gap-3 rounded-2xl border border-hairline bg-fog px-4 py-3" data-chat-error role="alert">
+                        <p class="text-sm leading-6 text-ink" data-chat-error-message>{{ $errorMessage }}</p>
+                        <button type="button" wire:click="retryPrompt" wire:loading.attr="disabled" wire:target="retryPrompt" class="text-link shrink-0" data-chat-retry>Ulangi</button>
+                    </div>
+                @endif
             </form>
         </section>
+
+        <aside
+            class="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-fog lg:col-span-2 lg:max-h-[60vh] xl:col-span-1 xl:h-[calc(100dvh-17rem)] xl:max-h-none"
+            data-code-panel
+            aria-label="Visualisasi kode"
+        >
+            <header class="border-b border-hairline px-4 py-4">
+                <p class="eyebrow">Code visualizer</p>
+                <h2 class="mt-1 font-serif text-xl tracking-[-0.009em]">Potongan kode</h2>
+                <p class="mt-1 text-xs leading-5 text-muted">Kode dari jawaban asisten ditampilkan tanpa dieksekusi.</p>
+            </header>
+
+            <div class="flex-1 overflow-y-auto px-3 py-3">
+                @forelse($codeBlocks as $block)
+                    @php
+                        $blockKey = 'code-'.$block['message_id'].'-'.$loop->index;
+                        $lineCount = substr_count($block['code'], "\n") + 1;
+                    @endphp
+                    <article class="mb-3 overflow-hidden rounded-2xl border border-hairline bg-elevated" wire:key="{{ $blockKey }}" data-code-block>
+                        <header class="flex items-center justify-between gap-2 border-b border-hairline px-3 py-2">
+                            <span class="mini-tag">{{ $block['label'] }}</span>
+                            <button
+                                type="button"
+                                class="inline-flex min-h-9 items-center gap-1.5 rounded-full px-2 text-xs text-body transition-colors hover:bg-surface hover:text-ink"
+                                data-code-copy
+                                aria-label="Salin kode {{ $block['label'] }}"
+                            >
+                                <x-roku-icon name="copy" :size="14" />
+                                <span data-code-copy-label>Salin</span>
+                            </button>
+                        </header>
+                        <div class="flex overflow-x-auto text-xs leading-5">
+                            <span aria-hidden="true" class="shrink-0 border-r border-hairline bg-fog px-2 py-3 text-right font-mono whitespace-pre text-muted select-none">{{ implode("\n", range(1, $lineCount)) }}</span>
+                            <pre class="min-w-0 flex-1 px-3 py-3 font-mono"><code id="{{ $blockKey }}" class="language-{{ $block['language'] }}" data-code-highlight>{{ $block['code'] }}</code></pre>
+                        </div>
+                    </article>
+                @empty
+                    <div class="flex h-full flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+                        <span class="icon-bubble">
+                            <x-roku-icon name="layers" :size="20" />
+                        </span>
+                        <p class="text-sm leading-6 text-body">
+                            Belum ada blok kode pada obrolan ini. Minta contoh kode PHP, JavaScript, atau SQL
+                            untuk melihat panel ini bekerja.
+                        </p>
+                    </div>
+                @endforelse
+            </div>
+        </aside>
     </div>
 
     <template data-chat-user-template>

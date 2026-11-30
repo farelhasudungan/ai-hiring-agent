@@ -108,6 +108,20 @@
     .auth-input-invalid { @apply border-ink; }
     .auth-company-option { @apply flex cursor-pointer items-start gap-3 rounded-2xl border border-hairline p-4 transition-colors hover:bg-fog; }
     .auth-company-option.is-selected { @apply border-ink bg-surface; }
+
+    /* highlight.js token colors, mapped onto the Roku palette. */
+    .hljs { @apply bg-transparent text-ink; }
+    .hljs-comment, .hljs-quote { color: var(--color-smoke-gray); font-style: italic; }
+    .hljs-keyword, .hljs-selector-tag, .hljs-literal, .hljs-type, .hljs-tag, .hljs-name { color: var(--color-sienna-brown); }
+    .hljs-string, .hljs-attr, .hljs-regexp, .hljs-template-tag, .hljs-variable, .hljs-params { color: var(--color-body); }
+    .hljs-number, .hljs-symbol, .hljs-meta, .hljs-built_in { color: var(--color-muted); }
+    .hljs-title, .hljs-title.class_, .hljs-title.function_, .hljs-section { color: var(--color-ink); font-weight: 500; }
+    html[data-theme="dark"] .hljs-keyword,
+    html[data-theme="dark"] .hljs-selector-tag,
+    html[data-theme="dark"] .hljs-literal,
+    html[data-theme="dark"] .hljs-type,
+    html[data-theme="dark"] .hljs-tag,
+    html[data-theme="dark"] .hljs-name { color: var(--color-blush-peach); }
 }
 
 /* Only the auth surface uses the landing-page design; panel styles stay untouched. */

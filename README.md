@@ -470,3 +470,260 @@ Selain API, modul ini memiliki antarmuka obrolan di dalam aplikasi Roku:
 | **Fitur Unggulan Challenge A+** | 10% | Implementasi lengkap ketiga challenge: (1) SSE Streaming `POST /api/chat-ai/stream` dengan event `[DONE]` dan larangan pencampuran penyedia setelah output pertama, (2) Server-side System Prompt Injection HR Roku, dan (3) Automatic Fallback dari Ollama ke Senopati AI ITS yang hanya aktif untuk kegagalan sementara. |
 | **Kerapian Kode dan Standar PSR-12** | 10% | Pemenuhan standar PSR-12 melalui Laravel Pint, penataan direktori modular (Controllers/Api, Requests, Resources, Services/Llm), type hints, return types, dan ketiadaan kode sampah / debug statemen. |
 
+
+---
+
+## Pertemuan 12: Secure & Reactive AI Chat Hub
+
+### 1. Ringkasan
+
+**Agentic Chat Workspace** (`/agentic-chat`) adalah frontend reaktif berbasis Livewire untuk **Secure LLM Chat API Hub** yang sudah ada. Pengguna terautentikasi dapat memulai percakapan baru, memilih riwayat percakapan, mengirim prompt, menerima jawaban asisten secara *incremental* (SSE), melihat metadata penyedia/model/token, dan membaca blok kode dari jawaban asisten pada panel **Code Visualizer** terpisah.
+
+Tidak ada integrasi LLM baru. Seluruh permintaan tetap melewati `LlmClientInterface`/`LlmManager` (`OllamaClient`, `SenopatiClient`) dan `ChatConversationService` sebagai satu-satunya jalur orkestrasi, sehingga API Sanctum (`/api/chat-ai*`) dan transport browser (`/agentic-chat/stream`) memakai kontrak, validasi, injeksi *system prompt*, dan penulisan database yang sama.
+
+### 2. Arsitektur
+
+#### 2.1 Komponen Livewire
+
+| Komponen | Tanggung jawab |
+| :--- | :--- |
+| `App\Livewire\AgenticChatWorkspace` | Mengoordinasi workspace: menyimpan `sessionId` (tersinkron ke URL `?session=`), memvalidasi input prompt, mengelola `isProcessing`, `errorMessage`, `lastPrompt`, memuat pesan + metadata + blok kode, dan merender panel percakapan serta Code Visualizer. |
+| `App\Livewire\ChatSessionSidebar` | Menampilkan maksimal 50 sesi milik pengguna (dengan `withCount('messages')`), menyorot sesi aktif, dan mengirim niat pengguna sebagai *event*; tidak pernah memuat isi percakapan. |
+
+Interaksi antar komponen memakai *event* Livewire (bukan direct method call):
+
+| Event | Pengirim | Penerima | Efek |
+| :--- | :--- | :--- | :--- |
+| `chat-session-selected` (`sessionId`) | Sidebar | Workspace (`#[On]`) | Workspace memvalidasi kepemilikan lalu memuat percakapan. |
+| `chat-new-requested` | Sidebar | Workspace (`#[On]`) | `sessionId` dikosongkan sehingga panel menampilkan *empty state*. |
+| `stream-requested` (`prompt`, `sessionId`) | Workspace | Browser (`resources/js/agentic-chat.js`) | Transport SSE mulai membaca jawaban. |
+| `conversation-completed` (`sessionId`) | Browser | Workspace (`#[On]`) | Sesi hasil persistensi dipilih, `isProcessing` dilepas, sidebar di-refresh. |
+| `conversation-failed` (`message`) | Browser | Workspace (`#[On]`) | `isProcessing` dilepas dan pesan error generik ditampilkan dengan tombol **Ulangi**. |
+| `chat-sessions-refreshed` | Workspace | Sidebar (`#[On]`) | Daftar sesi dirender ulang setelah jawaban tersimpan. |
+
+```mermaid
+flowchart LR
+    U[Pengguna] -->|klik sesi| S[ChatSessionSidebar]
+    S -->|dispatch chat-session-selected| W[AgenticChatWorkspace]
+    S -->|dispatch chat-new-requested| W
+    W -->|validasi kepemilikan whereBelongsTo user| DB[(chat_sessions)]
+    W -->|dispatch stream-requested| J[agentic-chat.js]
+    J -->|POST /agentic-chat/stream + CSRF| C[ChatAiController@stream]
+    C --> SVC[ChatConversationService]
+    SVC --> LLM[LlmManager: Ollama / Senopati]
+    C -->|SSE chunk + [DONE]| J
+    J -->|conversation-completed| W
+    W -->|chat-sessions-refreshed| S
+```
+
+#### 2.2 Siklus satu permintaan
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Sidebar as ChatSessionSidebar
+    participant WS as AgenticChatWorkspace
+    participant JS as agentic-chat.js
+    participant API as ChatAiController@stream
+    participant Svc as ChatConversationService
+    participant DB as Database
+
+    User->>WS: submit prompt (wire:submit=sendPrompt)
+    WS->>WS: trim + validasi (required|string|max:1000)
+    WS->>WS: isProcessing = true, prompt = ''
+    WS-->>JS: event stream-requested {prompt, sessionId}
+    JS->>API: POST /agentic-chat/stream (session auth + CSRF)
+    API->>Svc: buildMessages() (system prompt + 6 pesan terakhir)
+    API->>Svc: validasi session_id milik user
+    loop setiap chunk NDJSON
+        API-->>JS: data: {"chunk": "..."}
+        JS->>User: render incremental + auto-scroll
+    end
+    API->>Svc: persist() dalam DB transaction
+    Svc->>DB: chat_messages (user + assistant) & chat_logs
+    API-->>JS: metadata + status [DONE]
+    JS->>WS: conversationCompleted(sessionId)
+    WS->>DB: muat ulang pesan (bukan dari memori browser)
+    WS->>Sidebar: chat-sessions-refreshed
+    WS->>User: bubble final + metadata token + panel kode
+```
+
+#### 2.3 Integrasi LLM (dipakai ulang)
+
+- Provider tetap *environment-driven*: `LLM_PROVIDER`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `SENOPATI_BASE_URL`, `SENOPATI_MODEL`, `SENOPATI_API_KEY`.
+- Kegagalan penyedia dikembalikan sebagai pesan aman (`event: error`) tanpa membocorkan URL internal, *stack trace*, atau kredensial; detail hanya masuk `storage/logs/laravel.log`.
+- Bila penyedia gagal, tidak ada baris `chat_messages`/`chat_logs` yang ditulis (transaksi tidak dijalankan).
+
+#### 2.4 Persistensi & keamanan data
+
+- Semua query memakai `whereBelongsTo(auth()->user())`; `session_id` dari URL, payload Livewire, *event*, atau request stream selalu divalidasi ulang (`findOrFail` / `Rule::exists`).
+- Pesan diambil dari database setiap render (`latest('id')->limit(100)` lalu dibalik agar kronologis) sehingga riwayat bertahan setelah refresh, navigasi, atau ganti sesi.
+- Tidak ada `{!! !!}` untuk konten pengguna maupun AI: teks dirender dengan `{{ }}` (escaped).
+- Browser tidak pernah menerima token Bearer; autentikasi workspace memakai sesi web + CSRF.
+
+#### 2.5 SSE streaming (Challenge 1)
+
+Streaming nyata dipertahankan: `POST /agentic-chat/stream` mengalirkan `data: {"chunk":"..."}` per potongan, lalu satu event metadata (`model_used`, `provider`, `tokens`, `session_id`, `status: "[DONE]"`) dan baris penutup `data: [DONE]`. `ReadableStream` di browser merender setiap chunk tanpa menunggu jawaban selesai. Bila stream terputus tanpa penanda selesai, bubble optimistis dihapus dan `conversation-failed` dipanggil (tidak ada UI setengah jadi).
+
+#### 2.6 Code Visualizer (Challenge 2)
+
+```
+jawaban asisten (teks bebas)
+        │
+        ▼
+App\Support\CodeBlockExtractor::extract()      ← regex fenced block ```lang
+        │  [{label, language, code}, ...]
+        ▼
+AgenticChatWorkspace::render()                 ← dikelompokkan per message_id
+        │
+        ├── bubble: CodeBlockExtractor::textWithoutCode()  (fence dibuang, escaped)
+        └── panel : <pre><code class="language-php">…</code></pre>  (escaped)
+                        │
+                        ▼
+        resources/js/code-visualizer.js → highlight.js (core + 9 bahasa)
+```
+
+- Label bahasa dinormalisasi: hanya `[a-z0-9+#]`, alias (`js`→`javascript`, `sh`→`bash`, `html`→`xml`, `ts`→`typescript`, `py`→`python`), label tak dikenal jatuh ke `plaintext`, dan label tidak pernah masuk HTML mentah.
+- Panel menampilkan label bahasa, nomor baris, *scroll* horizontal, tombol **Salin** dengan umpan balik "Tersalin", serta *empty state* ketika percakapan tidak berisi kode.
+- `highlight.js` hanya menambahkan `<span>` dekoratif; kode tidak pernah dieksekusi dan tidak ada `dangerouslySetInnerHTML`/`v-html`/`{!! !!}`.
+
+### 3. Database
+
+```mermaid
+erDiagram
+    users ||--o{ chat_sessions : owns
+    chat_sessions ||--o{ chat_messages : contains
+    chat_sessions ||--o{ chat_logs : logs
+    users ||--o{ chat_logs : authors
+    chat_messages ||--o{ tool_execution_logs : records
+
+    chat_sessions {
+        bigint id PK
+        bigint user_id FK
+        string title
+        timestamps
+    }
+    chat_messages {
+        bigint id PK
+        bigint chat_session_id FK
+        string role
+        longtext content
+        timestamps
+    }
+    chat_logs {
+        bigint id PK
+        bigint chat_session_id FK
+        bigint user_id FK
+        text prompt
+        longtext ai_response
+        string model_used
+        string provider
+        int prompt_tokens
+        int completion_tokens
+        int total_tokens
+    }
+```
+
+Satu jawaban asisten menyimpan dua hal: `chat_messages` (riwayat yang dirender di workspace) dan `chat_logs` (metadata penyedia/model/token). Keduanya ditulis dalam satu `DB::transaction` oleh `ChatConversationService::persist()`, sehingga tidak ada pesan tanpa log atau sebaliknya. Skema tidak diubah pada Pertemuan 12 — tidak ada migrasi baru.
+
+### 4. Instalasi
+
+```bash
+# 1. Dependensi PHP & Node
+composer install
+npm install
+
+# 2. Environment
+cp .env.example .env          # sesuaikan DB_* dan kredensial LLM
+php artisan key:generate
+
+# 3. Database
+php artisan migrate --no-interaction   # additive; jangan migrate:fresh pada data yang ada
+
+# 4. Aset
+npm run build                 # atau: npm run dev / composer run dev
+
+# 5. Jalankan
+php artisan serve
+php artisan make:filament-user # buat akun login interaktif, jangan commit kredensial
+```
+
+Kebutuhan: PHP 8.4+, Composer, Node `^20.19 || >=22.12`, SQLite/MySQL/PostgreSQL. Variabel yang relevan: `LLM_PROVIDER`, `OLLAMA_BASE_URL`, `OLLAMA_MODEL`, `SENOPATI_BASE_URL`, `SENOPATI_MODEL`, `SENOPATI_API_KEY`, `LLM_TIMEOUT`, `LLM_CONTEXT_HISTORY_LIMIT`. Jangan pernah menaruh nilai kredensial di README.
+
+Menjalankan pengujian:
+
+```bash
+php artisan test --compact tests/Feature/AgenticChatWorkspaceTest.php
+php artisan test --compact tests/Feature/ChatSessionSidebarTest.php
+php artisan test --compact tests/Unit/CodeBlockExtractorTest.php
+php artisan test --compact            # seluruh suite
+```
+
+### 5. Fitur
+
+**Wajib**
+
+- Dua komponen Livewire yang saling berkomunikasi lewat event (`ChatSessionSidebar` dan `AgenticChatWorkspace`).
+- Workspace hanya untuk pengguna terautentikasi (`auth`); kepemilikan sesi divalidasi pada URL, aksi Livewire, payload event, dan endpoint stream.
+- Prompt reaktif `wire:model` dengan `wire:submit`, Enter kirim / Shift+Enter baris baru, penolakan prompt kosong, batas 1000 karakter, penghitung karakter, input dibersihkan setelah submit, dan auto-scroll ke jawaban terbaru.
+- Loading state nyata: `wire:loading`, `wire:loading.attr="disabled"`, label berubah menjadi "AI sedang berpikir…", tombol disabled selama seluruh operasi, dan `aria-busy` pada panel.
+- Persistensi database penuh melalui `ChatSession`, `ChatMessage`, `ChatLog`, dan `ChatConversationService` (transaksi, tanpa duplikasi saat melanjutkan sesi).
+- Riwayat bertahan setelah refresh atau berpindah sesi; metadata model/penyedia/token tampil di header.
+- Tata letak responsif: sidebar kolom pada desktop, chip riwayat yang dapat di-scroll horizontal pada mobile, panel kode tidak meluber dari viewport.
+
+**Challenge A+**
+
+- **Challenge 1 — SSE typing simulation:** sudah ada dan diverifikasi ulang (chunk incremental, metadata token, sinyal selesai, kegagalan tidak meninggalkan bubble setengah jadi, input terkunci selama streaming).
+- **Challenge 2 — Split-panel Code Visualizer dan syntax highlighter:** diimplementasikan (deteksi fenced block PHP/JS/TS/HTML/CSS/JSON/Bash/Python/SQL plus blok tanpa label, panel editor dengan nomor baris, highlight.js, tombol salin, empty state, dan escaping penuh).
+- **Challenge 3 — Real-time polling log:** belum diimplementasikan. Infrastruktur `tool_execution_logs` tersedia, tetapi belum ada background task yang aman dan terkurasi untuk dipantau, sehingga fitur ini sengaja dilewati alih-alih membuat pemindai palsu.
+
+### 6. Tangkapan Layar
+
+![Agentic Chat Workspace](docs/screenshots/agentic-chat-workspace.png)
+
+*Workspace utama: sidebar riwayat, header sesi dengan metadata model/penyedia/token, dan panel Code Visualizer.*
+
+![Code Visualizer dan syntax highlighting](docs/screenshots/agentic-chat-code-visualizer.png)
+
+*Code Visualizer: label bahasa, nomor baris, highlight.js, dan tombol Salin.*
+
+![Loading state saat streaming](docs/screenshots/agentic-chat-loading.png)
+
+*Loading state: tombol terkunci, label "AI sedang berpikir…", indikator "Menunggu jawaban dari penyedia LLM…", dan chunk yang sudah tampil sebelum jawaban selesai.*
+
+![Jawaban AI tersimpan dengan metadata token](docs/screenshots/agentic-chat-response.png)
+
+*Setelah `[DONE]`: pesan dirender ulang dari database, metadata token terisi, dan blok kode muncul di panel.*
+
+![Tampilan mobile](docs/screenshots/agentic-chat-mobile.png)
+
+*Tampilan 390x844: sidebar menjadi daftar chip horizontal, metadata membungkus, dan panel kode tetap di dalam viewport.*
+
+Tangkapan layar loading state dan response direkam lewat browser sungguhan terhadap endpoint SSE aplikasi, dengan penyedia LLM diganti stub NDJSON lokal karena Ollama/Senopati tidak tersedia saat dokumentasi dibuat. Alur yang diuji tetap apa adanya: submit, validasi, SSE, persistensi, render ulang, dan panel kode.
+
+### 7. Catatan desain: mengapa `wire:loading` saja tidak cukup
+
+`wire:loading` hanya aktif selama request Livewire berlangsung, sedangkan jawaban diambil lewat `fetch` SSE yang berjalan setelah request itu selesai. Karena itu status proses dikelola sebagai state server (`$isProcessing`):
+
+1. `sendPrompt()` memvalidasi, mengosongkan input, menetapkan `isProcessing = true`, lalu mengirim event `stream-requested`.
+2. Tombol memakai `wire:loading.attr="disabled"` (menutup jeda round-trip Livewire) sekaligus atribut `@disabled($isProcessing)`.
+3. Livewire melepas kembali atribut `disabled` pada tombol submit begitu request-nya selesai. Transport SSE karena itu mengunci ulang tombol selama stream hidup (`lockComposer()` di `resources/js/agentic-chat.js`) dan melepasnya pada blok `finally`.
+4. Setelah `conversationCompleted()` atau `conversationFailed()`, state server kembali idle sehingga tombol dan input aktif lagi, termasuk pada jalur gagal, batal, dan timeout 120 detik.
+5. `sendPrompt()` menolak submit kedua selama `isProcessing` bernilai true, dan transport memiliki guard `state.streaming`, sehingga tidak ada request LLM ganda.
+
+### 8. Pemetaan acceptance criteria
+
+| Area | Bukti |
+| :--- | :--- |
+| Arsitektur Livewire | `app/Livewire/AgenticChatWorkspace.php`, `app/Livewire/ChatSessionSidebar.php` |
+| Event dan listener | `tests/Feature/ChatSessionSidebarTest.php` (`assertDispatched`, `dispatch`) |
+| Autentikasi | middleware `auth` pada grup `agentic-chat`; tes guest redirect |
+| Otorisasi | `ownedSession()` dan `whereBelongsTo`; tes sesi pengguna lain lewat URL, aksi, dan payload event |
+| Prompt reaktif | `wire:model="prompt"`, `wire:submit="sendPrompt"`, tes required/max/trim |
+| Loading | `wire:loading`, `wire:loading.attr`, `@disabled($isProcessing)`, `lockComposer()` |
+| Persistensi | `tests/Feature/AgenticChatWorkspaceTest.php` (stream menyimpan pesan dan log) |
+| Riwayat | Render ulang dari database pada setiap render komponen |
+| Integrasi LLM | Reuse `ChatConversationService`, `LlmManager`, `OllamaClient`, `SenopatiClient` |
+| SSE | `tests/Feature/AgenticChatWorkspaceTest.php` (chunk, `[DONE]`, error aman) |
+| Challenge 2 | `tests/Unit/CodeBlockExtractorTest.php`, tes panel kode di workspace, `resources/js/code-visualizer.js` |
