@@ -567,3 +567,30 @@ test('the cancel action is only offered while processing', function () {
 
     expect($component->html())->not->toContain('data-chat-cancel');
 });
+
+test('chat bubbles wrap message text directly with pre-line without empty text blocks', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatMessage::factory()->create([
+        'chat_session_id' => $session->id,
+        'role' => 'user',
+        'content' => "\nPertanyaan kandidat\n",
+    ]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => "\nJawaban asisten\n",
+    ]);
+    ChatMessage::factory()->assistant()->create([
+        'chat_session_id' => $session->id,
+        'content' => "```php\necho 1;\n```",
+    ]);
+
+    $this->actingAs($this->user);
+
+    $html = Livewire::test(AgenticChatWorkspace::class)
+        ->call('selectSession', $session->id)
+        ->html();
+
+    expect($html)->toContain('<div class="whitespace-pre-line">Pertanyaan kandidat</div>')
+        ->and($html)->toContain('<div class="whitespace-pre-line">Jawaban asisten</div>')
+        ->and($html)->not->toContain('<div class="whitespace-pre-line"></div>');
+});

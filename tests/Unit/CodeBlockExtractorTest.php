@@ -144,3 +144,11 @@ test('textWithoutCode drops fenced blocks but keeps the surrounding prose', func
 
     expect($text)->toBe("Berikut implementasinya:\n\nTerima kasih.");
 });
+
+test('textWithoutCode collapses CRLF and whitespace-only lines around removed blocks', function () {
+    $text = CodeBlockExtractor::textWithoutCode(
+        "Berikut implementasinya:\r\n\r\n```php\r\nclass A {}\r\n```\r\n   \r\n```sql\r\nselect 1;\r\n```\r\n\r\nTerima kasih."
+    );
+
+    expect($text)->toBe("Berikut implementasinya:\n\nTerima kasih.");
+});

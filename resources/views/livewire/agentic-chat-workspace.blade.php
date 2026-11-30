@@ -9,16 +9,16 @@
 @endphp
 
 <div
-    class="page-width px-4 py-8 sm:px-6 md:px-8"
+    class="page-width px-4 py-5 sm:px-6 sm:py-6 md:px-8"
     data-agentic-chat
     data-stream-url="{{ route('agentic-chat.stream') }}"
     data-stream-timeout="{{ (int) config('agentic-chat.stream_timeout_ms', 120000) }}"
     data-session-id="{{ $session?->id }}"
 >
-    <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+    <div class="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 sm:mb-5">
         <div>
             <p class="eyebrow">Agentic Chat</p>
-            <h1 class="mt-2 font-serif text-3xl tracking-[-0.015em] sm:text-4xl">Ruang kerja rekrutmen</h1>
+            <h1 class="mt-1 font-serif text-3xl tracking-[-0.015em] sm:text-4xl">Ruang kerja rekrutmen</h1>
         </div>
         <p class="max-w-sm text-sm leading-6 text-body">
             Asisten HR Roku membantu membaca CV, menyusun pertanyaan wawancara, dan merangkum kandidat.
@@ -26,20 +26,20 @@
         </p>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start xl:grid-cols-[280px_minmax(0,1fr)_minmax(0,22rem)]">
+    <div class="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)] lg:items-start xl:grid-cols-[240px_minmax(0,1fr)_18.5rem]">
         <livewire:chat-session-sidebar :active-session-id="$session?->id" />
 
         <section
-            class="flex min-h-[60vh] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-elevated lg:h-[calc(100dvh-17rem)]"
+            class="flex h-[max(32rem,70dvh)] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-elevated sm:h-[max(34rem,72dvh)] lg:h-[max(36rem,calc(100dvh-12.5rem))]"
             data-chat-panel
             aria-busy="{{ $isProcessing ? 'true' : 'false' }}"
         >
-            <header class="flex flex-wrap items-start justify-between gap-3 border-b border-hairline px-4 py-4 sm:px-6">
+            <header class="flex shrink-0 flex-col gap-2 border-b border-hairline px-4 py-3 sm:px-5">
                 <div class="min-w-0">
-                    <h2 class="truncate font-serif text-2xl tracking-[-0.009em]">
+                    <h2 class="truncate font-serif text-xl tracking-[-0.009em] sm:text-2xl">
                         {{ $session?->title ?: 'Obrolan baru' }}
                     </h2>
-                    <p class="mt-1 text-xs text-muted">
+                    <p class="mt-0.5 text-xs text-muted">
                         System prompt rekrutmen Roku disuntikkan di sisi server.
                     </p>
                 </div>
@@ -54,13 +54,13 @@
             </header>
 
             <div
-                class="flex-1 space-y-4 overflow-y-auto px-4 py-5 sm:px-6"
+                class="min-h-[11rem] flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-5"
                 data-chat-messages
                 aria-live="polite"
                 aria-relevant="additions text"
             >
                 @if($messages->isEmpty())
-                    <div class="mx-auto flex h-full max-w-md flex-col items-center justify-center gap-4 py-10 text-center">
+                    <div class="mx-auto flex min-h-full max-w-md flex-col items-center justify-center gap-4 py-6 text-center">
                         <span class="icon-bubble">
                             <x-roku-icon name="sparkles" :size="20" />
                         </span>
@@ -77,21 +77,23 @@
                     @foreach($messages as $message)
                         <div class="flex {{ $message['role'] === 'user' ? 'justify-end' : 'justify-start' }}" wire:key="message-{{ $message['id'] }}">
                             <div @class([
-                                'max-w-[85%] rounded-card px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line',
+                                'flex min-w-0 max-w-[90%] flex-col gap-1.5 rounded-card px-4 py-3 text-sm leading-relaxed break-words sm:max-w-[85%]',
                                 'bg-ink text-canvas' => $message['role'] === 'user',
                                 'bg-surface text-ink' => $message['role'] !== 'user',
                             ])>
                                 @if($message['role'] !== 'user')
-                                    <p class="mb-1 flex flex-wrap items-center gap-1.5 text-[10px] tracking-[0.12em] text-muted uppercase">
-                                        Asisten Roku
+                                    <p class="flex flex-wrap items-center gap-1.5 text-[10px] tracking-[0.12em] text-muted uppercase">
+                                        <span>Asisten Roku</span>
                                         @foreach($message['languages'] as $language)
                                             <span class="rounded-full border border-hairline px-1.5 py-0.5 text-[9px] tracking-normal normal-case">{{ $language }}</span>
                                         @endforeach
                                     </p>
                                 @endif
-                                {{ $message['text'] }}
+                                @if($message['text'] !== '')
+                                    <div class="whitespace-pre-line">{{ $message['text'] }}</div>
+                                @endif
                                 @if($message['languages'] !== [])
-                                    <p class="mt-2 text-xs text-muted">Kode selengkapnya ada di panel Code Visualizer.</p>
+                                    <p class="text-xs text-muted">Kode selengkapnya ada di panel Code Visualizer.</p>
                                 @endif
                             </div>
                         </div>
@@ -99,7 +101,7 @@
                 @endif
             </div>
 
-            <form class="border-t border-hairline px-4 py-4 sm:px-6" wire:submit="sendPrompt" data-chat-form novalidate>
+            <form class="shrink-0 border-t border-hairline px-4 py-3 sm:px-5" wire:submit="sendPrompt" data-chat-form novalidate>
                 <label for="chat-prompt" class="sr-only">Prompt untuk asisten rekrutmen</label>
                 <textarea
                     id="chat-prompt"
@@ -109,18 +111,17 @@
                     wire:model="prompt"
                     data-chat-input
                     @disabled($isProcessing)
-                    class="auth-input resize-none disabled:opacity-60"
+                    class="auth-input min-h-11 resize-none py-2.5 text-base leading-6 disabled:opacity-60 sm:text-sm sm:leading-6"
                     placeholder="Tanyakan sesuatu tentang kandidat, CV, atau proses rekrutmen…"
                 ></textarea>
 
-                <div class="mt-3 flex flex-wrap items-center justify-between gap-3">
-                    <p class="text-xs text-muted">
-                        Enter untuk kirim · Shift+Enter untuk baris baru ·
-                        <span data-chat-counter>{{ mb_strlen($prompt) }}</span>/1000
+                <div class="mt-2.5 flex items-center justify-between gap-3">
+                    <p class="min-w-0 text-xs text-muted">
+                        <span class="hidden sm:inline">Enter untuk kirim · Shift+Enter untuk baris baru · </span><span data-chat-counter>{{ mb_strlen($prompt) }}</span>/1000
                     </p>
                     <button
                         type="submit"
-                        class="button-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-60"
+                        class="button-primary min-h-11 shrink-0 px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 sm:px-5"
                         data-chat-send
                         wire:target="sendPrompt"
                         @disabled($isProcessing)
@@ -130,7 +131,7 @@
                             {{ $isProcessing ? 'AI sedang berpikir…' : 'Kirim' }}
                         </span>
                         <span wire:loading wire:target="sendPrompt">Mengirim…</span>
-                        <x-roku-icon name="arrow-up" :size="18" wire:loading.remove wire:target="sendPrompt" />
+                        <x-roku-icon name="arrow-up" :size="16" wire:loading.remove wire:target="sendPrompt" />
                     </button>
                 </div>
 
@@ -170,14 +171,14 @@
         </section>
 
         <aside
-            class="flex min-h-[40vh] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-fog lg:col-span-2 lg:max-h-[60vh] xl:col-span-1 xl:h-[calc(100dvh-17rem)] xl:max-h-none"
+            class="flex min-h-[22rem] max-h-[32rem] min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-fog lg:col-span-2 xl:col-span-1 xl:h-[max(36rem,calc(100dvh-12.5rem))] xl:max-h-none"
             data-code-panel
             aria-label="Visualisasi kode"
         >
-            <header class="border-b border-hairline px-4 py-4">
+            <header class="shrink-0 border-b border-hairline px-4 py-3 sm:py-3.5">
                 <p class="eyebrow">Code visualizer</p>
                 <h2 class="mt-1 font-serif text-xl tracking-[-0.009em]">Potongan kode</h2>
-                <p class="mt-1 text-xs leading-5 text-muted">Kode dari jawaban asisten ditampilkan tanpa dieksekusi.</p>
+                <p class="mt-0.5 text-xs leading-5 text-muted">Kode dari jawaban asisten ditampilkan tanpa dieksekusi.</p>
             </header>
 
             <div class="flex-1 overflow-y-auto px-3 py-3">
@@ -205,7 +206,7 @@
                         </div>
                     </article>
                 @empty
-                    <div class="flex h-full flex-col items-center justify-center gap-3 px-4 py-10 text-center">
+                    <div class="flex min-h-full flex-col items-center justify-center gap-3 px-4 py-6 text-center">
                         <span class="icon-bubble">
                             <x-roku-icon name="layers" :size="20" />
                         </span>
@@ -221,20 +222,19 @@
 
     <template data-chat-user-template>
         <div class="flex justify-end" data-chat-optimistic>
-            <div class="max-w-[85%] rounded-card bg-ink px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line text-canvas" data-chat-user-text></div>
+            <div class="min-w-0 max-w-[90%] rounded-card bg-ink px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line text-canvas sm:max-w-[85%]" data-chat-user-text></div>
         </div>
     </template>
 
     <template data-chat-assistant-template>
         <div class="flex justify-start" data-chat-optimistic>
-            <div class="max-w-[85%] rounded-card bg-surface px-4 py-3 text-sm leading-relaxed break-words whitespace-pre-line text-ink">
-                <p class="mb-1 text-[10px] tracking-[0.12em] text-muted uppercase">Asisten Roku</p>
-                <span data-chat-stream-text></span>
-                <span class="inline-flex items-center gap-1 align-middle" data-chat-typing aria-hidden="true">
+            <div class="flex min-w-0 max-w-[90%] flex-col gap-1.5 rounded-card bg-surface px-4 py-3 text-sm leading-relaxed break-words text-ink sm:max-w-[85%]">
+                <p class="text-[10px] tracking-[0.12em] text-muted uppercase">Asisten Roku</p>
+                <div class="whitespace-pre-line"><span data-chat-stream-text></span><span class="inline-flex items-center gap-1 align-middle" data-chat-typing aria-hidden="true">
                     <span class="size-1.5 animate-bounce rounded-full bg-muted"></span>
                     <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:150ms]"></span>
                     <span class="size-1.5 animate-bounce rounded-full bg-muted [animation-delay:300ms]"></span>
-                </span>
+                </span></div>
             </div>
         </div>
     </template>

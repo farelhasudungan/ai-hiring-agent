@@ -188,7 +188,7 @@ function unlockComposer() {
 
 function autoGrow(input) {
     input.style.height = 'auto';
-    input.style.height = `${Math.min(input.scrollHeight, 200)}px`;
+    input.style.height = `${Math.min(input.scrollHeight, 140)}px`;
 }
 
 function appendUserBubble(prompt) {
@@ -317,9 +317,14 @@ async function readStream(body, live) {
         }
 
         if (typeof payload.chunk === 'string') {
-            live?.typing?.remove();
-            live?.text?.append(document.createTextNode(payload.chunk));
-            scrollToLatest();
+            const isFirstText = (live?.text?.textContent ?? '') === '';
+            const chunk = isFirstText ? payload.chunk.replace(/^[\r\n]+/, '') : payload.chunk;
+
+            if (chunk !== '') {
+                live?.typing?.remove();
+                live?.text?.append(document.createTextNode(chunk));
+                scrollToLatest();
+            }
 
             return false;
         }
@@ -472,6 +477,11 @@ export function initAgenticChat() {
     // Livewire dispatches this after `sendPrompt` validates and clears the input.
     window.addEventListener('stream-requested', (event) => {
         const detail = event.detail ?? {};
+        const input = root()?.querySelector(selectors.input);
+
+        if (input) {
+            input.style.height = 'auto';
+        }
 
         startStream({ prompt: detail.prompt, sessionId: detail.sessionId ?? null });
     });

@@ -65,7 +65,9 @@ final class CodeBlockExtractor
      */
     public static function textWithoutCode(string $content): string
     {
-        $text = preg_replace(self::FENCE_PATTERN, '', $content) ?? $content;
+        $normalized = str_replace(["\r\n", "\r"], "\n", $content);
+        $text = preg_replace(self::FENCE_PATTERN, '', $normalized) ?? $normalized;
+        $text = preg_replace("/\n[ \t]+(?=\n)/", "\n", $text) ?? $text;
 
         return trim(preg_replace("/\n{3,}/", "\n\n", $text) ?? $text);
     }

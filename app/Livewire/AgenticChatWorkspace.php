@@ -186,7 +186,7 @@ class AgenticChatWorkspace extends Component
             return [
                 'id' => $message->id,
                 'role' => $message->role,
-                'text' => $blocks === [] ? $message->content : CodeBlockExtractor::textWithoutCode($message->content),
+                'text' => $blocks === [] ? trim($message->content) : CodeBlockExtractor::textWithoutCode($message->content),
                 'languages' => array_values(array_unique(array_column($blocks, 'label'))),
             ];
         });
