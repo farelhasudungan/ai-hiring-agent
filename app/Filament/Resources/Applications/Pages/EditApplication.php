@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Applications\Pages;
 
 use App\Actions\ReviewApplication;
 use App\Filament\Resources\Applications\Actions\ArchiveApplicationAction;
+use App\Filament\Resources\Applications\Actions\UploadApplicationDocumentAction;
 use App\Filament\Resources\Applications\ApplicationResource;
 use Filament\Actions\ViewAction;
 use Filament\Facades\Filament;
@@ -30,6 +31,7 @@ class EditApplication extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            UploadApplicationDocumentAction::make(),
             ViewAction::make(),
             ArchiveApplicationAction::make()
                 ->after(fn () => $this->refreshFormData(['status', 'notes'])),

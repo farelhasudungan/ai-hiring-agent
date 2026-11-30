@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\ApplicationDocument;
 use App\Models\Company;
 use App\Models\Job;
 use App\Models\JobQuestion;
@@ -62,6 +63,10 @@ class StoreJobApplicationRequest extends FormRequest
             'educations.*.institution' => ['required', 'string', 'max:150'],
             'educations.*.degree' => ['nullable', 'string', 'max:150'],
             'educations.*.graduation_year' => ['nullable', 'string', 'max:20'],
+            'additional_documents' => ['nullable', 'array', 'max:5'],
+            'additional_documents.*.type' => ['required', 'string', Rule::in(array_keys(ApplicationDocument::supportingTypeOptions()))],
+            'additional_documents.*.label' => ['nullable', 'string', 'max:120'],
+            'additional_documents.*.file' => ['required', File::types(['pdf', 'docx', 'png', 'jpg', 'jpeg'])->max(5120), 'extensions:pdf,docx,png,jpg,jpeg'],
             'answers' => ['nullable', 'array'],
             'consent' => ['required', 'accepted'],
         ];
@@ -104,6 +109,9 @@ class StoreJobApplicationRequest extends FormRequest
             'educations.*.institution' => 'Institusi pendidikan',
             'educations.*.degree' => 'Gelar atau jurusan',
             'educations.*.graduation_year' => 'Tahun lulus',
+            'additional_documents.*.type' => 'Jenis dokumen pendukung',
+            'additional_documents.*.label' => 'Nama dokumen pendukung',
+            'additional_documents.*.file' => 'Berkas dokumen pendukung',
         ];
 
         foreach ($this->jobQuestions() as $question) {
@@ -137,6 +145,31 @@ class StoreJobApplicationRequest extends FormRequest
             $updates['educations'] = $this->filterFilledRows($this->input('educations'), ['institution', 'degree', 'graduation_year']);
         }
 
+        if (is_array($this->all()['additional_documents'] ?? null)) {
+            $filteredDocs = [];
+
+            foreach ($this->all()['additional_documents'] as $index => $doc) {
+                if (! is_array($doc)) {
+                    continue;
+                }
+
+                $file = $this->file("additional_documents.{$index}.file");
+                $label = is_string($doc['label'] ?? null) ? trim($doc['label']) : '';
+
+                if ($file === null && $label === '') {
+                    continue;
+                }
+
+                $filteredDocs[$index] = [
+                    'type' => is_string($doc['type'] ?? null) ? trim($doc['type']) : '',
+                    'label' => $label === '' ? null : $label,
+                    'file' => $file,
+                ];
+            }
+
+            $updates['additional_documents'] = $filteredDocs;
+        }
+
         if ($updates !== []) {
             $this->merge($updates);
         }
@@ -155,6 +188,12 @@ class StoreJobApplicationRequest extends FormRequest
             'resume.mimes' => 'CV harus berupa berkas PDF atau DOCX.',
             'resume.extensions' => 'Ekstensi CV harus PDF atau DOCX.',
             'resume.max' => 'Ukuran CV maksimal 5 MB.',
+            'additional_documents.*.type.required' => 'Pilih jenis dokumen pendukung.',
+            'additional_documents.*.type.in' => 'Jenis dokumen pendukung tidak valid.',
+            'additional_documents.*.file.required' => 'Berkas dokumen pendukung wajib diunggah.',
+            'additional_documents.*.file.mimes' => 'Dokumen pendukung harus berupa PDF, DOCX, PNG, atau JPG.',
+            'additional_documents.*.file.extensions' => 'Ekstensi dokumen pendukung harus PDF, DOCX, PNG, atau JPG.',
+            'additional_documents.*.file.max' => 'Ukuran dokumen pendukung maksimal 5 MB.',
             'consent.required' => 'Persetujuan pemrosesan data wajib diberikan.',
             'consent.accepted' => 'Persetujuan pemrosesan data wajib diberikan.',
         ];

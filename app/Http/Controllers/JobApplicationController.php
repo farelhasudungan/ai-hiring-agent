@@ -139,6 +139,41 @@ class JobApplicationController extends Controller
                     ]);
                 }
 
+                $additionalDocuments = is_array($data['additional_documents'] ?? null) ? $data['additional_documents'] : [];
+
+                foreach ($additionalDocuments as $index => $docItem) {
+                    $uploaded = $docItem['file'] ?? $request->file("additional_documents.{$index}.file");
+
+                    if (! $uploaded instanceof UploadedFile) {
+                        continue;
+                    }
+
+                    $docStoredName = $uploaded->hashName();
+                    $docPath = $directory.'/'.$docStoredName;
+                    $storedPaths[] = $docPath;
+
+                    if ($disk->putFileAs($directory, $uploaded, $docStoredName, ['visibility' => 'private']) === false) {
+                        throw new RuntimeException('Dokumen pendukung tidak dapat disimpan.');
+                    }
+
+                    $originalName = basename($uploaded->getClientOriginalName());
+                    $extension = pathinfo($originalName, PATHINFO_EXTENSION);
+                    $customLabel = is_string($docItem['label'] ?? null) ? trim($docItem['label']) : '';
+
+                    $displayName = $customLabel !== ''
+                        ? ($extension !== '' ? Str::limit($customLabel, 240, '').'.'.$extension : Str::limit($customLabel, 255, ''))
+                        : Str::limit($originalName, 255, '');
+
+                    $application->documents()->create([
+                        'type' => $docItem['type'],
+                        'file_name' => $displayName,
+                        'file_path' => $docPath,
+                        'mime_type' => $uploaded->getMimeType(),
+                        'size_bytes' => $uploaded->getSize(),
+                        'parsing_status' => 'pending',
+                    ]);
+                }
+
                 $questions = $openJob->questions()->get();
                 $submittedAnswers = is_array($data['answers'] ?? null) ? $data['answers'] : [];
 

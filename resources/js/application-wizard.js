@@ -160,9 +160,23 @@ export function initApplicationWizard() {
         const resumeFile = resumeInput?.files?.[0];
         const expCount = form.querySelectorAll('[data-repeater="work_experiences"] [data-repeater-item]').length;
         const eduCount = form.querySelectorAll('[data-repeater="educations"] [data-repeater-item]').length;
+        const supportingDocs = Array.from(form.querySelectorAll('[data-repeater="additional_documents"] [data-repeater-item]'))
+            .map((item) => {
+                const select = item.querySelector('select');
+                const typeLabel = select?.options?.[select.selectedIndex]?.text || 'Dokumen';
+                const customLabel = item.querySelector('input[type="text"]')?.value?.trim() || '';
+                const file = item.querySelector('input[type="file"]')?.files?.[0];
+                if (!file) {
+                    return null;
+                }
+                const title = customLabel || file.name;
+                return `${typeLabel}: ${title} (${formatBytes(file.size)})`;
+            })
+            .filter(Boolean);
 
         const experienceRows = [
             ['CV / Resume', resumeFile ? `${resumeFile.name} (${formatBytes(resumeFile.size)})` : 'Belum dipilih'],
+            ['Dokumen pendukung', supportingDocs.length > 0 ? supportingDocs.join(' · ') : 'Tidak ditambahkan'],
             ['Pengalaman kerja', expCount > 0 ? `${expCount} entri` : 'Tidak ditambahkan'],
             ['Pendidikan', eduCount > 0 ? `${eduCount} entri` : 'Tidak ditambahkan'],
         ];
@@ -260,9 +274,10 @@ export function initApplicationWizard() {
         });
     });
 
-    // Dynamic Work Experience & Education repeaters
+    // Dynamic Work Experience, Education & Supporting Documents repeaters
     form.querySelectorAll('[data-repeater]').forEach((repeater) => {
         const name = repeater.dataset.repeater;
+        const maxItems = Number(repeater.dataset.repeaterMax || '10');
         const list = repeater.querySelector('[data-repeater-list]');
         const template = repeater.querySelector('[data-repeater-template]');
         const addBtn = repeater.querySelector('[data-repeater-add]');
@@ -285,7 +300,7 @@ export function initApplicationWizard() {
                     }
                 });
             });
-            addBtn.disabled = items.length >= 10;
+            addBtn.disabled = items.length >= maxItems;
         };
 
         list.addEventListener('click', (event) => {
@@ -298,14 +313,14 @@ export function initApplicationWizard() {
         });
 
         addBtn.addEventListener('click', () => {
-            if (list.querySelectorAll('[data-repeater-item]').length >= 10) {
+            if (list.querySelectorAll('[data-repeater-item]').length >= maxItems) {
                 return;
             }
             const clone = template.content.cloneNode(true);
             list.append(clone);
             reindex();
             const lastItem = list.lastElementChild;
-            lastItem?.querySelector('input, textarea')?.focus();
+            lastItem?.querySelector('select, input, textarea')?.focus();
         });
 
         reindex();

@@ -26,7 +26,8 @@
         $hasStep1Error = collect($errorKeys)->contains(fn (string $key): bool => in_array($key, $step1Fields, true));
         $hasStep2Error = collect($errorKeys)->contains(fn (string $key): bool => in_array($key, ['resume', 'linkedin_url', 'portfolio_url', 'cover_letter'], true)
             || str_starts_with($key, 'work_experiences')
-            || str_starts_with($key, 'educations'));
+            || str_starts_with($key, 'educations')
+            || str_starts_with($key, 'additional_documents'));
         $hasStep3Error = $hasQuestions && collect($errorKeys)->contains(fn (string $key): bool => str_starts_with($key, 'answers'));
 
         $initialStep = match (true) {
@@ -150,6 +151,55 @@
                             <div id="application-resume-help" class="mt-2 text-sm text-muted">
                                 @error('resume')<p role="alert">{{ $message }}</p>@else<p>PDF atau DOCX, maksimal 5 MB. Berkas disimpan secara privat.</p>@enderror
                             </div>
+                        </div>
+
+                        {{-- Additional Supporting Documents Repeater --}}
+                        <div class="flex flex-col gap-3 rounded-2xl border border-hairline p-5" data-repeater="additional_documents" data-repeater-max="5">
+                            <div class="flex flex-wrap items-center justify-between gap-3">
+                                <div>
+                                    <h4 class="text-sm font-medium text-ink">Dokumen pendukung lainnya <span class="font-normal text-muted">(opsional)</span></h4>
+                                    <p class="mt-0.5 text-xs text-muted">Unggah Transkrip Nilai, Ijazah, Sertifikat, Portofolio, atau berkas pendukung lainnya (maks. 5 berkas).</p>
+                                </div>
+                                <button type="button" class="button-ghost min-h-10 px-4 py-1.5 text-xs" data-repeater-add>
+                                    + Tambah dokumen
+                                </button>
+                            </div>
+
+                            <div class="flex flex-col gap-4" data-repeater-list></div>
+
+                            @if ($errors->has('additional_documents') || collect($errors->keys())->contains(fn (string $k): bool => str_starts_with($k, 'additional_documents.')))
+                                <p class="text-sm text-body" role="alert">Periksa kembali berkas dokumen pendukung Anda (PDF, DOCX, PNG, atau JPG maksimal 5 MB) dan pilih ulang berkasnya.</p>
+                            @endif
+
+                            <template data-repeater-template>
+                                <div class="rounded-2xl bg-surface p-4" data-repeater-item>
+                                    <div class="mb-3 flex items-center justify-between gap-2">
+                                        <span class="text-xs font-medium text-muted">Dokumen #<span data-repeater-number>1</span></span>
+                                        <button type="button" class="text-xs text-body underline-offset-4 hover:text-ink hover:underline" data-repeater-remove>Hapus</button>
+                                    </div>
+                                    <div class="grid gap-3 sm:grid-cols-2">
+                                        <div>
+                                            <label class="mb-1.5 block text-xs font-medium">Jenis dokumen *</label>
+                                            <select data-field="type" required class="auth-input min-h-11 bg-canvas py-2 text-sm">
+                                                @foreach (\App\Models\ApplicationDocument::supportingTypeOptions() as $typeKey => $typeLabel)
+                                                    <option value="{{ $typeKey }}">{{ $typeLabel }}</option>
+                                                @endforeach
+                                            </select>
+                                        </div>
+                                        <div>
+                                            <label class="mb-1.5 block text-xs font-medium">Nama / Keterangan (opsional)</label>
+                                            <input type="text" data-field="label" maxlength="120" placeholder="Contoh: Transkrip Nilai S1" class="auth-input min-h-11 bg-canvas py-2 text-sm">
+                                        </div>
+                                        <div class="sm:col-span-2">
+                                            <label class="mb-1.5 block text-xs font-medium">Berkas *</label>
+                                            <input type="file" data-field="file" required
+                                                accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,image/png,image/jpeg"
+                                                class="auth-input min-h-11 bg-canvas py-2 text-sm file:mr-3 file:rounded-full file:border-0 file:bg-surface file:px-3 file:py-1 file:text-xs file:text-ink">
+                                            <p class="mt-1.5 text-xs text-muted">PDF, DOCX, PNG, atau JPG, maksimal 5 MB.</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            </template>
                         </div>
 
                         {{-- Work Experience Repeater --}}

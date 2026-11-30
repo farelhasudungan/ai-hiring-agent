@@ -43,8 +43,8 @@ class JobForm
                             ->nestedRecursiveRules(['required', 'string', 'max:100']),
                     ]),
 
-                Section::make('Pertanyaan Formulir Lamaran')
-                    ->description('Tambahkan pertanyaan atau kolom input khusus untuk lowongan ini. Pertanyaan akan tampil otomatis pada langkah Pertanyaan Lamaran.')
+                Section::make('Pertanyaan & Dokumen Formulir Lamaran')
+                    ->description('Tambahkan pertanyaan atau permintaan berkas khusus (seperti Transkrip Nilai, Ijazah, Sertifikat, atau Portofolio) untuk lowongan ini.')
                     ->schema([
                         Repeater::make('questions')
                             ->relationship('questions')

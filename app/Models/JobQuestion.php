@@ -40,7 +40,7 @@ class JobQuestion extends Model
             'radio' => 'Pilihan tunggal (radio)',
             'checkbox' => 'Pilihan ganda (checkbox)',
             'yes_no' => 'Ya / Tidak',
-            'file' => 'Unggah berkas',
+            'file' => 'Unggah berkas (Transkrip Nilai, Ijazah, Sertifikat, dll.)',
         ];
     }
 

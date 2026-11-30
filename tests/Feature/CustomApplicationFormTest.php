@@ -302,3 +302,101 @@ test('failed application rolls back custom question answers and cleans up custom
     $this->assertDatabaseCount('application_documents', 0);
     expect(Storage::disk('r2')->allFiles())->toBe([]);
 });
+
+test('candidates can attach supporting documents such as transcript and diploma alongside their CV', function () {
+    Storage::fake('r2');
+
+    $job = Job::factory()->create(['status' => 'open']);
+
+    $this->post(route('jobs.applications.store', $job), [
+        'full_name' => 'Alya Kusuma',
+        'email' => 'alya@example.com',
+        'phone' => '+628123400999',
+        'resume' => fakePdf('cv-alya.pdf'),
+        'additional_documents' => [
+            [
+                'type' => 'transcript',
+                'label' => 'Transkrip Nilai S1',
+                'file' => fakePdf('transkrip.pdf'),
+            ],
+            [
+                'type' => 'diploma',
+                'label' => '',
+                'file' => fakePdf('ijazah-its.pdf'),
+            ],
+        ],
+        'consent' => '1',
+    ])->assertRedirect(route('jobs.apply', $job))->assertSessionHas('application_submitted', true)->assertSessionHasNoErrors();
+
+    $application = Application::query()->with('documents')->sole();
+    expect($application->documents)->toHaveCount(3);
+
+    $transcript = $application->documents->firstWhere('type', 'transcript');
+    $diploma = $application->documents->firstWhere('type', 'diploma');
+
+    expect($transcript)->not->toBeNull();
+    expect($transcript->file_name)->toBe('Transkrip Nilai S1.pdf');
+    expect($diploma)->not->toBeNull();
+    expect($diploma->file_name)->toBe('ijazah-its.pdf');
+    Storage::disk('r2')->assertExists([$transcript->file_path, $diploma->file_path]);
+
+    $admin = User::factory()->create(['company_id' => $job->company_id, 'role' => 'admin']);
+    Livewire::actingAs($admin)->test(ViewApplication::class, ['record' => $application->getRouteKey()])
+        ->assertSee('Transkrip Nilai')
+        ->assertSee('Transkrip Nilai S1.pdf')
+        ->assertSee('Ijazah')
+        ->assertSee('ijazah-its.pdf');
+});
+
+test('supporting documents reject invalid types and disallowed files', function () {
+    Storage::fake('r2');
+    $job = Job::factory()->create(['status' => 'open']);
+
+    $this->post(route('jobs.applications.store', $job), [
+        'full_name' => 'Alya Kusuma',
+        'email' => 'alya@example.com',
+        'phone' => '+628123400999',
+        'resume' => fakePdf(),
+        'additional_documents' => [
+            [
+                'type' => 'invalid_type',
+                'label' => 'Dokumen aneh',
+                'file' => UploadedFile::fake()->create('script.txt', 1, 'text/plain'),
+            ],
+        ],
+        'consent' => '1',
+    ])->assertSessionHasErrors([
+        'additional_documents.0.type',
+        'additional_documents.0.file',
+    ]);
+
+    $this->assertDatabaseCount('applications', 0);
+    expect(Storage::disk('r2')->allFiles())->toBe([]);
+});
+
+test('admins can upload additional supporting documents to an application while viewers cannot', function () {
+    Storage::fake('r2');
+
+    $admin = User::factory()->create(['role' => 'admin']);
+    $viewer = User::factory()->create(['company_id' => $admin->company_id, 'role' => 'viewer']);
+    $application = Application::factory()->create(['company_id' => $admin->company_id]);
+
+    Livewire::actingAs($viewer)->test(ViewApplication::class, ['record' => $application->getRouteKey()])
+        ->assertActionHidden('uploadDocument');
+
+    Livewire::actingAs($admin)->test(ViewApplication::class, ['record' => $application->getRouteKey()])
+        ->assertActionVisible('uploadDocument')
+        ->callAction('uploadDocument', [
+            'type' => 'transcript',
+            'label' => 'Transkrip Nilai Resmi',
+            'file' => fakePdf('official-transcript.pdf'),
+        ])
+        ->assertHasNoActionErrors();
+
+    $document = $application->documents()->sole();
+    expect($document->type)->toBe('transcript');
+    expect($document->file_name)->toBe('Transkrip Nilai Resmi.pdf');
+    expect($document->file_path)->toStartWith("applications/{$admin->company_id}/{$application->id}/");
+    Storage::disk('r2')->assertExists($document->file_path);
+    expect(ActivityLog::query()->where('application_id', $application->id)->exists())->toBeTrue();
+});

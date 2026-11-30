@@ -5,6 +5,7 @@ namespace App\Providers\Filament;
 use App\Filament\Auth\Login;
 use App\Filament\Auth\Register;
 use App\Http\Controllers\ApplicationDocumentController;
+use Filament\Forms\Components\Select;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -27,6 +28,11 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    public function boot(): void
+    {
+        Select::configureUsing(fn (Select $select): Select => $select->native(false));
+    }
+
     public function panel(Panel $panel): Panel
     {
         return $panel
@@ -39,9 +45,15 @@ class AdminPanelProvider extends PanelProvider
                 Route::get('/applications/{application}/documents/{document}', ApplicationDocumentController::class)
                     ->whereNumber(['application', 'document'])->name('application-documents.show');
             })
+            ->brandName('Roku')
+            ->brandLogo(fn (): View => view('filament.brand-logo'))
+            ->brandLogoHeight('2rem')
+            ->font('Inter')
             ->renderHook(PanelsRenderHook::HEAD_START, fn (): View => view('components.theme-script'))
+            ->renderHook(PanelsRenderHook::STYLES_AFTER, fn (): View => view('filament.theme-head'))
             ->colors([
-                'primary' => Color::Amber,
+                'primary' => Color::Zinc,
+                'gray' => Color::Zinc,
             ])
             ->discoverResources(in: app_path('Filament/Resources'), for: 'App\Filament\Resources')
             ->discoverPages(in: app_path('Filament/Pages'), for: 'App\Filament\Pages')

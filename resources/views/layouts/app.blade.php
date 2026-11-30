@@ -24,8 +24,16 @@
         <nav class="page-width flex min-h-18 flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 md:grid md:grid-cols-[1fr_auto_1fr] md:px-8" aria-label="Navigasi utama">
             <a href="{{ route('home') }}" class="justify-self-start font-serif text-3xl leading-none tracking-[-0.06em] sm:text-4xl" aria-label="Roku — Beranda">roku<span class="ml-0.5 inline-block size-1.5 rounded-full bg-ink" aria-hidden="true"></span></a>
             <div class="ml-auto flex shrink-0 items-center gap-1 md:order-last md:gap-2 md:justify-self-end">
-                <a href="{{ route('filament.admin.auth.login') }}" class="inline-flex min-h-11 items-center rounded-full px-2 text-xs font-[450] whitespace-nowrap transition-colors hover:bg-surface sm:px-3 sm:text-sm">Sign In</a>
-                <a href="{{ route('filament.admin.auth.register') }}" class="button-primary min-h-11 px-4 py-2 text-xs whitespace-nowrap sm:px-5 sm:text-sm">Get started</a>
+                @auth
+                    <form method="POST" action="{{ route('filament.admin.auth.logout') }}">
+                        @csrf
+                        <button type="submit" class="inline-flex min-h-11 items-center rounded-full px-2 text-xs font-[450] whitespace-nowrap transition-colors hover:bg-surface sm:px-3 sm:text-sm">Sign Out</button>
+                    </form>
+                    <a href="{{ route('filament.admin.pages.dashboard') }}" class="button-primary min-h-11 px-4 py-2 text-xs whitespace-nowrap sm:px-5 sm:text-sm">Dashboard</a>
+                @else
+                    <a href="{{ route('filament.admin.auth.login') }}" class="inline-flex min-h-11 items-center rounded-full px-2 text-xs font-[450] whitespace-nowrap transition-colors hover:bg-surface sm:px-3 sm:text-sm">Sign In</a>
+                    <a href="{{ route('filament.admin.auth.register') }}" class="button-primary min-h-11 px-4 py-2 text-xs whitespace-nowrap sm:px-5 sm:text-sm">Get started</a>
+                @endauth
                 <button type="button" class="flex size-11 items-center justify-center rounded-full hover:bg-surface md:hidden" data-menu-toggle aria-expanded="false" aria-controls="main-navigation" aria-label="Buka menu navigasi">
                     <x-roku-icon name="menu" />
                 </button>

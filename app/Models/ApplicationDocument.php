@@ -18,6 +18,32 @@ class ApplicationDocument extends Model
     /** @use HasFactory<ApplicationDocumentFactory> */
     use HasFactory;
 
+    /** @return array<string, string> */
+    public static function typeOptions(): array
+    {
+        return [
+            'resume' => 'CV / Resume',
+            'transcript' => 'Transkrip Nilai',
+            'diploma' => 'Ijazah',
+            'certificate' => 'Sertifikat',
+            'portfolio' => 'Portofolio',
+            'cover_letter' => 'Cover Letter',
+            'other' => 'Dokumen Lainnya',
+        ];
+    }
+
+    /** @return array<string, string> */
+    public static function supportingTypeOptions(): array
+    {
+        return [
+            'transcript' => 'Transkrip Nilai',
+            'diploma' => 'Ijazah',
+            'certificate' => 'Sertifikat',
+            'portfolio' => 'Portofolio',
+            'other' => 'Dokumen Lainnya',
+        ];
+    }
+
     public function application(): BelongsTo
     {
         return $this->belongsTo(Application::class);

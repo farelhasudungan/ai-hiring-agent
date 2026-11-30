@@ -104,8 +104,22 @@
     html[data-theme="dark"] .theme-icon-light { display: block; }
     html[data-theme="dark"] .theme-icon-dark { display: none; }
 
-    .auth-input { @apply block min-h-14 w-full rounded-2xl border border-hairline bg-canvas px-4 py-3 text-base text-ink outline-offset-2 placeholder:text-smoke-gray focus:border-ink; }
+    .auth-input { @apply block min-h-14 w-full rounded-xl border border-hairline bg-canvas px-4 py-3 text-base text-ink outline-offset-2 placeholder:text-smoke-gray focus:border-ink; }
     .auth-input-invalid { @apply border-ink; }
+    select.auth-input {
+        @apply cursor-pointer appearance-none pr-10;
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23616570' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+        background-position: right 0.875rem center;
+        background-repeat: no-repeat;
+        background-size: 1.25rem 1.25rem;
+    }
+    html[data-theme="dark"] select.auth-input {
+        background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23a3a6af' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E");
+    }
+    select.auth-input option {
+        background-color: var(--color-elevated);
+        color: var(--color-ink);
+    }
     .auth-company-option { @apply flex cursor-pointer items-start gap-3 rounded-2xl border border-hairline p-4 transition-colors hover:bg-fog; }
     .auth-company-option.is-selected { @apply border-ink bg-surface; }
 
@@ -185,7 +199,7 @@
 .roku-auth { --primary-400: var(--color-muted); --primary-500: var(--color-body); --primary-600: var(--color-ink); }
 .roku-auth .auth-input:focus { outline: none; border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink); }
 .roku-auth .fi-fo-field-label-content { color: var(--color-ink); }
-.roku-auth .fi-input-wrp { border: 1px solid var(--color-hairline); border-radius: 16px; box-shadow: none; background: var(--color-canvas); }
+.roku-auth .fi-input-wrp { border: 1px solid var(--color-hairline); border-radius: 12px; box-shadow: none; background: var(--color-canvas); }
 .roku-auth .fi-input-wrp:focus-within { border-color: var(--color-ink); box-shadow: 0 0 0 1px var(--color-ink); }
 .roku-auth .fi-input { min-height: 54px; font-size: 16px; padding-inline: 16px; color: var(--color-ink); }
 .roku-auth .fi-input::placeholder { color: var(--color-smoke-gray); }

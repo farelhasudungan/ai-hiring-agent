@@ -1,0 +1,480 @@
+/*
+ * Roku Editorial Theme for Filament Admin Panel
+ * Source of truth: DESIGN.md (monochrome paper white, mist gray, ink black,
+ * subtle blush peach accents, Source Serif 4 weight 400 display/section headings,
+ * Inter body UI, 24px cards, 16px inputs, 9999px pill controls).
+ */
+
+:root {
+    --roku-font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+    --roku-font-serif: 'Source Serif 4', Georgia, ui-serif, serif;
+
+    --roku-canvas: #ffffff;
+    --roku-fog: #fafafb;
+    --roku-surface: #f2f2f3;
+    --roku-elevated: #ffffff;
+    --roku-hairline: #ececec;
+    --roku-ink: #17191c;
+    --roku-body: #616570;
+    --roku-muted: #777b86;
+    --roku-smoke: #a3a6af;
+    --roku-blush: #fbe1d1;
+    --roku-sienna: #5d2a1a;
+
+    --roku-shadow-modal: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 8px 40px 0 rgba(0, 0, 0, 0.1);
+    --roku-shadow-dropdown: 0 0 0 1px rgba(4, 23, 43, 0.05), 0 4px 24px 0 rgba(0, 0, 0, 0.08);
+
+    --font-family: var(--roku-font-sans);
+    --font-family-serif: var(--roku-font-serif);
+}
+
+html.dark,
+html[data-theme='dark'] {
+    --roku-canvas: #17191c;
+    --roku-fog: #1d1f23;
+    --roku-surface: #24262a;
+    --roku-elevated: #292b30;
+    --roku-hairline: #3a3d43;
+    --roku-ink: #f6f5f3;
+    --roku-body: #babcc3;
+    --roku-muted: #a3a6af;
+    --roku-smoke: #777b86;
+    --roku-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 40px 0 rgba(0, 0, 0, 0.45);
+    --roku-shadow-dropdown: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 8px 28px 0 rgba(0, 0, 0, 0.4);
+}
+
+/* Base Canvas & Typography */
+.fi-body {
+    background-color: var(--roku-canvas) !important;
+    color: var(--roku-ink) !important;
+    font-family: var(--roku-font-sans) !important;
+}
+
+.fi-body ::selection {
+    background-color: var(--roku-ink);
+    color: var(--roku-canvas);
+}
+
+/* Brand Wordmark */
+.roku-brand-logo {
+    display: inline-flex;
+    align-items: baseline;
+    font-family: var(--roku-font-serif);
+    font-size: 2rem;
+    font-weight: 400;
+    line-height: 1;
+    letter-spacing: -0.06em;
+    color: var(--roku-ink);
+    text-decoration: none;
+}
+
+.roku-brand-dot {
+    display: inline-block;
+    width: 0.375rem;
+    height: 0.375rem;
+    margin-left: 0.125rem;
+    border-radius: 9999px;
+    background-color: var(--roku-ink);
+}
+
+/* Editorial Serif Headings (weight 400, tight tracking) */
+.fi-header-heading {
+    font-family: var(--roku-font-serif) !important;
+    font-weight: 400 !important;
+    font-size: clamp(1.875rem, 2.6vw, 2.5rem) !important;
+    line-height: 1.25 !important;
+    letter-spacing: -0.015em !important;
+    color: var(--roku-ink) !important;
+}
+
+.fi-header-subheading {
+    color: var(--roku-body) !important;
+    font-size: 0.9375rem !important;
+}
+
+.fi-section-header-heading,
+.fi-modal-heading,
+.fi-ta-empty-state-heading {
+    font-family: var(--roku-font-serif) !important;
+    font-weight: 400 !important;
+    letter-spacing: -0.01em !important;
+    color: var(--roku-ink) !important;
+}
+
+.fi-section-header-description,
+.fi-ta-empty-state-description,
+.fi-breadcrumbs-item-label {
+    color: var(--roku-muted) !important;
+}
+
+/* Whisper-quiet Topbar */
+.fi-topbar {
+    background-color: var(--roku-canvas) !important;
+    box-shadow: none !important;
+    border-bottom: 1px solid var(--roku-hairline) !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Sidebar */
+.fi-sidebar {
+    background-color: var(--roku-fog) !important;
+    border-inline-end: 1px solid var(--roku-hairline) !important;
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+.fi-sidebar-header {
+    background-color: var(--roku-fog) !important;
+    box-shadow: none !important;
+    border-bottom: 1px solid var(--roku-hairline) !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+.fi-sidebar-item-btn {
+    border-radius: 9999px !important;
+    padding: 0.5rem 0.875rem !important;
+    transition: background-color 150ms ease, color 150ms ease !important;
+}
+
+.fi-sidebar-item.fi-sidebar-item-has-url > .fi-sidebar-item-btn:hover {
+    background-color: var(--roku-surface) !important;
+}
+
+.fi-sidebar-item-label {
+    color: var(--roku-body) !important;
+    font-weight: 450 !important;
+}
+
+.fi-sidebar-item-btn > .fi-icon {
+    color: var(--roku-muted) !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn {
+    background-color: var(--roku-ink) !important;
+}
+
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-sidebar-item-label,
+.fi-sidebar-item.fi-active > .fi-sidebar-item-btn > .fi-icon {
+    color: var(--roku-canvas) !important;
+}
+
+/* Flat 24px Editorial Cards, Sections, Widgets & Tables */
+.fi-section:not(.fi-section-not-contained):not(.fi-aside),
+.fi-section.fi-aside > .fi-section-content-ctn,
+.fi-ta-ctn,
+.fi-wi-stats-overview-stat {
+    border-radius: 24px !important;
+    background-color: var(--roku-elevated) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+.fi-section.fi-section-has-header:not(.fi-collapsed) > .fi-section-content-ctn,
+.fi-section > .fi-section-content-ctn > .fi-section-footer {
+    border-color: var(--roku-hairline) !important;
+}
+
+/* Table Refinements */
+.fi-ta-header-ctn,
+.fi-ta-header-toolbar,
+.fi-ta-pagination {
+    border-color: var(--roku-hairline) !important;
+}
+
+.fi-ta-table thead {
+    background-color: var(--roku-fog) !important;
+}
+
+.fi-ta-header-cell-label {
+    font-size: 0.75rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.04em !important;
+    text-transform: uppercase !important;
+    color: var(--roku-muted) !important;
+}
+
+.fi-ta-table,
+.fi-ta-table tbody {
+    border-color: var(--roku-hairline) !important;
+}
+
+.fi-ta-row:hover {
+    background-color: var(--roku-fog) !important;
+}
+
+/* Pill Buttons (9999px) */
+.fi-btn {
+    border-radius: 9999px !important;
+    font-weight: 450 !important;
+    box-shadow: none !important;
+    padding-inline: 1.125rem !important;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease !important;
+}
+
+.fi-btn.fi-color-primary:not(.fi-outlined) {
+    background-color: var(--roku-ink) !important;
+    color: var(--roku-canvas) !important;
+    border: 1px solid var(--roku-ink) !important;
+}
+
+.fi-btn.fi-color-primary:not(.fi-outlined):hover:not(:disabled) {
+    background-color: var(--roku-body) !important;
+    border-color: var(--roku-body) !important;
+}
+
+.fi-btn.fi-color-primary:not(.fi-outlined) > .fi-icon,
+.fi-btn.fi-color-primary:not(.fi-outlined) > .fi-loading-indicator {
+    color: var(--roku-canvas) !important;
+}
+
+.fi-btn.fi-color-gray,
+.fi-btn.fi-outlined {
+    background-color: transparent !important;
+    color: var(--roku-ink) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+.fi-btn.fi-color-gray:hover:not(:disabled),
+.fi-btn.fi-outlined:hover:not(:disabled) {
+    background-color: var(--roku-surface) !important;
+    border-color: var(--roku-ink) !important;
+}
+
+.fi-btn.fi-color-gray > .fi-icon {
+    color: var(--roku-body) !important;
+}
+
+/* Crisp 10px Inputs, Aligned Labels & Repeater Items */
+.fi-fo-field-label-ctn,
+.fi-fo-field-wrp-label {
+    margin-bottom: 0.375rem !important;
+    padding-inline: 0 !important;
+}
+
+.fi-fo-field-label-content {
+    color: var(--roku-ink) !important;
+    font-size: 0.875rem !important;
+    font-weight: 500 !important;
+    line-height: 1.4 !important;
+}
+
+.fi-input-wrp {
+    border-radius: 10px !important;
+    min-height: 2.625rem;
+    align-items: center;
+    background-color: var(--roku-canvas) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+    transition: border-color 150ms ease, box-shadow 150ms ease !important;
+}
+
+.fi-input-wrp:has(textarea) {
+    border-radius: 12px !important;
+    align-items: stretch;
+}
+
+.fi-input-wrp:focus-within:not(.fi-disabled) {
+    border-color: var(--roku-ink) !important;
+    box-shadow: 0 0 0 1px var(--roku-ink) !important;
+}
+
+.fi-input-wrp-content-ctn {
+    min-width: 0;
+}
+
+.fi-input {
+    color: var(--roku-ink) !important;
+    padding: 0.5625rem 0.875rem !important;
+    font-size: 0.9375rem !important;
+    line-height: 1.45 !important;
+}
+
+.fi-input::placeholder {
+    color: var(--roku-smoke) !important;
+}
+
+.fi-input-wrp-prefix:not(.fi-inline),
+.fi-input-wrp-suffix:not(.fi-inline) {
+    align-self: stretch;
+    background-color: var(--roku-fog);
+    border-color: var(--roku-hairline) !important;
+    color: var(--roku-muted) !important;
+}
+
+.fi-input-wrp-prefix:not(.fi-inline) {
+    border-start-start-radius: 9px;
+    border-end-start-radius: 9px;
+}
+
+.fi-input-wrp-suffix:not(.fi-inline) {
+    border-start-end-radius: 9px;
+    border-end-end-radius: 9px;
+}
+
+/* Enhanced Dropdowns (Custom Filament Select & Native Select Fallback) */
+.fi-select-input {
+    width: 100%;
+    color: var(--roku-ink) !important;
+}
+
+.fi-select-input .fi-select-input-btn,
+select.fi-select-input {
+    min-height: 2.625rem !important;
+    padding: 0.5625rem 2.5rem 0.5625rem 0.875rem !important;
+    border-radius: 10px !important;
+    font-size: 0.9375rem !important;
+    line-height: 1.45 !important;
+    color: var(--roku-ink) !important;
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23616570' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") !important;
+    background-position: right 0.75rem center !important;
+    background-size: 1.25rem 1.25rem !important;
+    background-repeat: no-repeat !important;
+    cursor: pointer;
+}
+
+html.dark .fi-select-input .fi-select-input-btn,
+html[data-theme='dark'] .fi-select-input .fi-select-input-btn,
+html.dark select.fi-select-input,
+html[data-theme='dark'] select.fi-select-input {
+    background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3E%3Cpath stroke='%23a3a6af' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='m6 8 4 4 4-4'/%3E%3C/svg%3E") !important;
+}
+
+select.fi-select-input option,
+select.fi-select-input optgroup {
+    background-color: var(--roku-elevated) !important;
+    color: var(--roku-ink) !important;
+}
+
+.fi-select-input .fi-select-input-placeholder {
+    color: var(--roku-smoke) !important;
+}
+
+.fi-select-input .fi-select-input-search-ctn {
+    background-color: var(--roku-elevated) !important;
+    border-bottom: 1px solid var(--roku-hairline) !important;
+    padding: 0.375rem !important;
+}
+
+.fi-select-input .fi-select-input-options-ctn,
+.fi-select-input .fi-select-input-option-group {
+    border-color: var(--roku-hairline) !important;
+}
+
+.fi-fo-repeater-item {
+    border-radius: 20px !important;
+    background-color: var(--roku-fog) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    box-shadow: none !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+/* Badges & Tags */
+.fi-badge {
+    border-radius: 9999px !important;
+    font-weight: 450 !important;
+}
+
+.fi-badge.fi-color-primary {
+    background-color: var(--roku-blush) !important;
+    color: var(--roku-sienna) !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+html.dark .fi-badge.fi-color-primary,
+html[data-theme='dark'] .fi-badge.fi-color-primary {
+    background-color: var(--roku-sienna) !important;
+    color: var(--roku-blush) !important;
+}
+
+/* Overlays: Modals, Dropdowns, Notifications */
+.fi-modal-window {
+    border-radius: 24px !important;
+    background-color: var(--roku-elevated) !important;
+    box-shadow: var(--roku-shadow-modal) !important;
+    border: 1px solid var(--roku-hairline) !important;
+}
+
+.fi-dropdown-panel {
+    border-radius: 14px !important;
+    padding: 0.375rem !important;
+    background-color: var(--roku-elevated) !important;
+    box-shadow: var(--roku-shadow-dropdown) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    --tw-ring-shadow: 0 0 #0000 !important;
+}
+
+.fi-dropdown-list {
+    padding: 0 !important;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.fi-dropdown-header {
+    padding: 0.5rem 0.75rem !important;
+    font-size: 0.75rem !important;
+    font-weight: 500 !important;
+    letter-spacing: 0.04em !important;
+    color: var(--roku-muted) !important;
+}
+
+.fi-dropdown-list-item,
+.fi-select-input-option {
+    border-radius: 8px !important;
+    padding: 0.5rem 0.75rem !important;
+    font-size: 0.875rem !important;
+    color: var(--roku-body) !important;
+    transition: background-color 120ms ease, color 120ms ease !important;
+}
+
+.fi-dropdown-list-item:not(.fi-disabled):not([disabled]):hover,
+.fi-dropdown-list-item:not(.fi-disabled):not([disabled]):focus-visible,
+.fi-select-input-option:hover,
+.fi-select-input-option:focus-visible {
+    background-color: var(--roku-surface) !important;
+    color: var(--roku-ink) !important;
+}
+
+.fi-dropdown-list-item.fi-selected,
+.fi-select-input-option.fi-selected,
+.fi-select-input-option[aria-selected='true'] {
+    background-color: var(--roku-surface) !important;
+    color: var(--roku-ink) !important;
+    font-weight: 500 !important;
+}
+
+.fi-dropdown-list-item-label {
+    color: inherit !important;
+}
+
+.fi-dropdown-list-item > .fi-icon {
+    color: var(--roku-muted) !important;
+}
+
+.fi-dropdown-list-item:hover > .fi-icon,
+.fi-dropdown-list-item.fi-selected > .fi-icon {
+    color: var(--roku-ink) !important;
+}
+
+.fi-no-notification {
+    border-radius: 20px !important;
+    background-color: var(--roku-elevated) !important;
+    border: 1px solid var(--roku-hairline) !important;
+    box-shadow: var(--roku-shadow-dropdown) !important;
+}
+
+/* Account & Info Widgets */
+.fi-wi-account .fi-section,
+.fi-wi-filament-info .fi-section {
+    background-color: var(--roku-surface) !important;
+    border-color: transparent !important;
+}
+
+/* Primary Links inside Infolists & Tables */
+.fi-link.fi-color-primary,
+.fi-ta-text-item a {
+    color: var(--roku-ink) !important;
+}

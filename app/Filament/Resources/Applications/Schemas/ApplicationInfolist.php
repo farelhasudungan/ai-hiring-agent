@@ -89,7 +89,10 @@ class ApplicationInfolist
                             ]),
                     ]),
                 Section::make('Dokumen')->schema([
-                    RepeatableEntry::make('documents')->hiddenLabel()->placeholder('Belum ada dokumen')->columns(3)->schema([
+                    RepeatableEntry::make('documents')->hiddenLabel()->placeholder('Belum ada dokumen')->columns(4)->schema([
+                        TextEntry::make('type')->label('Jenis')
+                            ->badge()
+                            ->formatStateUsing(fn (string $state): string => ApplicationDocument::typeOptions()[$state] ?? $state),
                         TextEntry::make('file_name')->label('Nama dokumen'),
                         TextEntry::make('download')->label('Download')->state('Unduh dokumen')
                             ->url(fn (ApplicationDocument $record): string => route('filament.admin.application-documents.show', [
