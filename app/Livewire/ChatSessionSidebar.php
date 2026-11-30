@@ -26,6 +26,16 @@ class ChatSessionSidebar extends Component
     {
     }
 
+    /**
+     * Runtime sync with the workspace (new conversation, resumed session, reset).
+     * The `active-session-id` prop only covers the first render.
+     */
+    #[On('chat-session-activated')]
+    public function syncActiveSession(?int $sessionId = null): void
+    {
+        $this->activeSessionId = $sessionId;
+    }
+
     public function selectSession(int $sessionId): void
     {
         $this->activeSessionId = $this->ownedSession($sessionId)->id;

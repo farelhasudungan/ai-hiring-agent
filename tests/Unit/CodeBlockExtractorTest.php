@@ -69,3 +69,78 @@ test('code content is preserved verbatim apart from trailing newlines', function
 
     expect($blocks[0]['code'])->toBe('<script>alert(1)</script>');
 });
+
+test('every challenge language maps to a highlightable grammar', function (string $fence, string $expected) {
+    $blocks = CodeBlockExtractor::extract("```{$fence}\nplaceholder\n```");
+
+    expect($blocks)->toHaveCount(1)
+        ->and($blocks[0]['label'])->toBe($fence)
+        ->and($blocks[0]['language'])->toBe($expected);
+})->with([
+    ['php', 'php'],
+    ['javascript', 'javascript'],
+    ['typescript', 'typescript'],
+    ['html', 'xml'],
+    ['css', 'css'],
+    ['json', 'json'],
+    ['bash', 'bash'],
+    ['python', 'python'],
+    ['sql', 'sql'],
+]);
+
+test('a mixed response keeps every block with its own language', function () {
+    $response = <<<'MD'
+Berikut beberapa contoh:
+
+```php
+echo "php";
+```
+
+```javascript
+console.log('js');
+```
+
+```html
+<p>html</p>
+```
+
+```css
+.a { color: red; }
+```
+
+```json
+{"a":1}
+```
+
+```python
+print("python")
+```
+
+```sql
+select 1;
+```
+MD;
+
+    $blocks = CodeBlockExtractor::extract($response);
+
+    expect(array_column($blocks, 'language'))->toBe([
+        'php', 'javascript', 'xml', 'css', 'json', 'python', 'sql',
+    ])
+        ->and(array_column($blocks, 'code'))->toBe([
+            'echo "php";',
+            "console.log('js');",
+            '<p>html</p>',
+            '.a { color: red; }',
+            '{"a":1}',
+            'print("python")',
+            'select 1;',
+        ]);
+});
+
+test('textWithoutCode drops fenced blocks but keeps the surrounding prose', function () {
+    $text = CodeBlockExtractor::textWithoutCode(
+        "Berikut implementasinya:\n\n```php\nclass A {}\n```\n\nTerima kasih."
+    );
+
+    expect($text)->toBe("Berikut implementasinya:\n\nTerima kasih.");
+});

@@ -100,3 +100,59 @@ test('a new chat event clears the workspace selection', function () {
         ->dispatch('chat-new-requested')
         ->assertSet('sessionId', null);
 });
+
+// ── Active-session synchronisation ─────────────────────────────────────────
+
+test('the sidebar highlights the active session', function () {
+    $active = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(ChatSessionSidebar::class)
+        ->set('activeSessionId', $active->id)
+        ->assertSee('aria-current="true"', false);
+
+    expect(substr_count($component->html(), 'aria-current="true"'))->toBe(1);
+});
+
+test('the workspace pushed activation event updates the sidebar highlight', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(ChatSessionSidebar::class)
+        ->dispatch('chat-session-activated', sessionId: $session->id)
+        ->assertSet('activeSessionId', $session->id)
+        ->assertSee('aria-current="true"', false)
+        ->dispatch('chat-session-activated', sessionId: null)
+        ->assertSet('activeSessionId', null)
+        ->assertDontSee('aria-current="true"', false);
+});
+
+test('a freshly persisted session appears after the refresh event', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(ChatSessionSidebar::class)
+        ->assertDontSee('Sesi baru dari stream');
+
+    ChatSession::factory()->create([
+        'user_id' => $this->user->id,
+        'title' => 'Sesi baru dari stream',
+    ]);
+
+    $component->dispatch('chat-sessions-refreshed')
+        ->assertSee('Sesi baru dari stream');
+});
+
+test('the sidebar keeps the active session after a refresh', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(ChatSessionSidebar::class)
+        ->dispatch('chat-session-activated', sessionId: $session->id)
+        ->dispatch('chat-sessions-refreshed')
+        ->assertSet('activeSessionId', $session->id)
+        ->assertSee('aria-current="true"', false);
+});

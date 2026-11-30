@@ -12,6 +12,7 @@
     class="page-width px-4 py-8 sm:px-6 md:px-8"
     data-agentic-chat
     data-stream-url="{{ route('agentic-chat.stream') }}"
+    data-stream-timeout="{{ (int) config('agentic-chat.stream_timeout_ms', 120000) }}"
     data-session-id="{{ $session?->id }}"
 >
     <div class="mb-6 flex flex-wrap items-end justify-between gap-4">
@@ -138,10 +139,23 @@
                 @enderror
 
                 @if($isProcessing)
-                    <p class="mt-3 inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs text-body" role="status" data-chat-processing>
-                        <span class="size-2 animate-pulse rounded-full bg-ink" aria-hidden="true"></span>
-                        Menunggu jawaban dari penyedia LLM…
-                    </p>
+                    <div class="mt-3 flex flex-wrap items-center gap-2">
+                        <p class="inline-flex items-center gap-2 rounded-full bg-surface px-3 py-1.5 text-xs text-body" role="status" data-chat-processing>
+                            <span class="size-2 animate-pulse rounded-full bg-ink" aria-hidden="true"></span>
+                            Menunggu jawaban dari penyedia LLM…
+                        </p>
+                        {{-- Escape hatch when the browser transport stalls or dies. --}}
+                        <button
+                            type="button"
+                            wire:click="cancelProcessing"
+                            wire:loading.attr="disabled"
+                            wire:target="cancelProcessing"
+                            class="inline-flex min-h-9 items-center rounded-full border border-hairline px-3 text-xs text-body transition-colors hover:bg-surface hover:text-ink"
+                            data-chat-cancel
+                        >
+                            Batalkan
+                        </button>
+                    </div>
                 @endif
 
                 <p class="sr-only" data-chat-status aria-live="polite"></p>

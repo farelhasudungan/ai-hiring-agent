@@ -7,12 +7,20 @@
  * loading copy are never decorative.
  */
 
-const STREAM_TIMEOUT_MS = 120_000;
+const DEFAULT_STREAM_TIMEOUT_MS = 120_000;
+
+/** Timeout is 120s by default and can be overridden per workspace via data attribute. */
+function streamTimeout() {
+    const configured = Number(root()?.dataset.streamTimeout);
+
+    return Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_STREAM_TIMEOUT_MS;
+}
 
 const state = {
     controller: null,
     streaming: false,
     timedOut: false,
+    cancelledOnServer: false,
 };
 
 let composerLock = null;
@@ -27,6 +35,7 @@ const selectors = {
     status: '[data-chat-status]',
     session: '[data-chat-session]',
     newChat: '[data-chat-new]',
+    cancel: '[data-chat-cancel]',
     optimistic: '[data-chat-optimistic]',
     meta: {
         model: '[data-meta-model]',
@@ -39,7 +48,75 @@ const selectors = {
 
 const root = () => document.querySelector(selectors.root);
 const messages = () => root()?.querySelector(selectors.messages);
-const wire = () => root()?.$wire;
+
+/**
+ * Resolve the workspace component through Livewire's public JS API.
+ *
+ * `window.Livewire.find(wire:id)` returns the `$wire`-style proxy in Livewire 4
+ * and the component instance (which exposes `$wire`) in Livewire 3. Both expose
+ * `call()`, the documented way to invoke public PHP methods from a script.
+ */
+function wire() {
+    const element = root();
+
+    if (!element || typeof window.Livewire?.find !== 'function') {
+        return null;
+    }
+
+    const componentId = element.getAttribute('wire:id') ?? element.__livewire?.id ?? null;
+
+    if (!componentId) {
+        return null;
+    }
+
+    try {
+        const found = window.Livewire.find(componentId);
+        const proxy = found?.$wire;
+
+        // Only a real object is a proxy; Livewire 4 returns one that resolves
+        // `. $wire` to a method fallback, so prefer the found object there.
+        if (proxy && typeof proxy === 'object') {
+            return proxy;
+        }
+
+        return found && typeof found === 'object' ? found : null;
+    } catch {
+        return null;
+    }
+}
+
+/**
+ * Invoke a public Livewire method; resolves `false` when the component is not
+ * reachable so every caller can fall back to a safe recovery.
+ */
+async function callLivewire(method, ...params) {
+    const component = wire();
+
+    if (!component) {
+        return false;
+    }
+
+    try {
+        if (typeof component.call === 'function') {
+            await component.call(method, ...params);
+        } else {
+            await component[method](...params);
+        }
+
+        return true;
+    } catch (error) {
+        console.error(`[roku] Livewire method "${method}" failed.`, error);
+
+        return false;
+    }
+}
+
+/**
+ * Last-resort recovery: a reload re-mounts the component with isProcessing = false.
+ */
+function recoverWorkspace() {
+    window.location.reload();
+}
 
 function setText(selector, value) {
     const element = root()?.querySelector(selector);
@@ -176,37 +253,37 @@ function parseEventBlock(block) {
 
 /**
  * Hand the persisted session back to Livewire so the panel re-renders from the
- * database and the processing flag is released.
+ * database, the sidebar highlights it, and the processing flag is released.
  */
-async function syncWithServer(sessionId) {
-    const component = wire();
+async function syncWithServer(metadata) {
+    const persistedSessionId = Number(metadata?.session_id);
 
-    if (!sessionId || !component) {
-        window.location.reload();
+    if (!Number.isInteger(persistedSessionId) || persistedSessionId <= 0) {
+        // Streamed but not persisted: without a session id the panel cannot
+        // reconcile from the database, so reload to show the real state.
+        recoverWorkspace();
 
         return;
     }
 
-    try {
-        await component.call('conversationCompleted', sessionId);
-    } catch {
-        window.location.reload();
+    if (!(await callLivewire('conversationCompleted', persistedSessionId))) {
+        recoverWorkspace();
     }
 }
 
 async function reportFailure(message) {
     setStatus('Permintaan gagal.');
 
-    const component = wire();
-
-    if (!component) {
-        return;
+    if (!(await callLivewire('conversationFailed', message))) {
+        recoverWorkspace();
     }
+}
 
-    try {
-        await component.call('conversationFailed', message);
-    } catch {
-        window.location.reload();
+async function reportCancelled() {
+    setStatus('Permintaan dibatalkan.');
+
+    if (!(await callLivewire('cancelProcessing'))) {
+        recoverWorkspace();
     }
 }
 
@@ -290,12 +367,27 @@ async function startStream({ prompt, sessionId }) {
     const element = root();
     const promptText = typeof prompt === 'string' ? prompt.trim() : '';
 
-    if (!element || state.streaming || promptText === '') {
+    if (!element) {
+        // The workspace was replaced or removed; nothing left to unlock here.
+        return;
+    }
+
+    if (state.streaming) {
+        // A duplicate submission; the server already rejected it, so the
+        // running stream stays the single owner of the processing state.
+        return;
+    }
+
+    if (promptText === '') {
+        // Nothing to stream, so release the server-side processing flag.
+        await reportCancelled();
+
         return;
     }
 
     state.streaming = true;
     state.timedOut = false;
+    state.cancelledOnServer = false;
     lockComposer();
     setStatus('Menunggu jawaban dari penyedia LLM…');
 
@@ -306,7 +398,7 @@ async function startStream({ prompt, sessionId }) {
     const timeout = window.setTimeout(() => {
         state.timedOut = true;
         controller.abort();
-    }, STREAM_TIMEOUT_MS);
+    }, streamTimeout());
 
     state.controller = controller;
 
@@ -341,7 +433,7 @@ async function startStream({ prompt, sessionId }) {
 
         setStatus('Jawaban selesai diterima.');
         removeOptimisticBubbles();
-        await syncWithServer(metadata?.session_id);
+        await syncWithServer(metadata);
         scrollToLatest();
         root()?.querySelector(selectors.input)?.focus();
     } catch (error) {
@@ -349,15 +441,23 @@ async function startStream({ prompt, sessionId }) {
         removeOptimisticBubbles();
 
         if (error.name === 'AbortError' && !state.timedOut) {
+            // The server action that cancelled already resets the state, so no
+            // extra round trip is queued behind the closing stream request.
+            if (state.cancelledOnServer) {
+                setStatus('Permintaan dibatalkan.');
+
+                return;
+            }
+
             // Session switch or navigation cancelled the stream on purpose.
-            await reportFailure('Permintaan dibatalkan.');
+            await reportCancelled();
 
             return;
         }
 
         await reportFailure(
             state.timedOut
-                ? 'Permintaan melebihi batas waktu 120 detik. Silakan ulangi.'
+                ? `Permintaan melebihi batas waktu ${Math.round(streamTimeout() / 1000)} detik. Silakan ulangi.`
                 : error.message || 'Koneksi ke layanan LLM terputus.'
         );
     } finally {
@@ -403,8 +503,21 @@ export function initAgenticChat() {
         }
     });
 
-    // Switching conversations intentionally cancels an in-flight stream.
+    // The workspace's "Batalkan" action resets the server state; stop the fetch too.
+    window.addEventListener('stream-cancelled', () => {
+        state.controller?.abort();
+    });
+
     document.addEventListener('click', (event) => {
+        // "Batalkan" also sends a Livewire action; stop reading chunks at once.
+        if (event.target.closest?.(selectors.cancel)) {
+            state.cancelledOnServer = true;
+            state.controller?.abort();
+
+            return;
+        }
+
+        // Switching conversations intentionally cancels an in-flight stream.
         if (event.target.closest?.(selectors.newChat) || event.target.closest?.(selectors.session)) {
             state.controller?.abort();
         }

@@ -147,8 +147,11 @@ test('a completed conversation event selects the persisted session', function ()
     $this->actingAs($this->user);
 
     Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
         ->dispatch('conversation-completed', sessionId: $session->id)
-        ->assertSet('sessionId', $session->id);
+        ->assertSet('sessionId', $session->id)
+        ->assertSet('isProcessing', false);
 });
 
 // ── Browser streaming transport ────────────────────────────────────────────
@@ -421,4 +424,146 @@ test('model output is escaped and never injected as executable markup', function
         ->and($html)->not->toContain('<script>alert(1)</script>')
         ->and($html)->toContain('&lt;img src=x onerror=alert(1)&gt;')
         ->and($html)->toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
+});
+
+// ── Processing-state transitions ────────────────────────────────────────────
+
+/**
+ * Whether the rendered submit button carries the real disabled attribute.
+ * The CSS classes (`disabled:cursor-not-allowed`) must not count.
+ */
+function sendButtonIsDisabled(string $html): bool
+{
+    preg_match('/<button[^>]*data-chat-send[^>]*>/s', $html, $matches);
+
+    return (bool) preg_match('/\sdisabled(?=[\s>])/', $matches[0] ?? '');
+}
+
+test('the composer is disabled while a request is in flight', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt');
+
+    expect(sendButtonIsDisabled($component->html()))->toBeTrue();
+});
+
+test('cancelling processing releases the composer and tells the browser to abort', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('cancelProcessing')
+        ->assertSet('isProcessing', false)
+        ->assertSet('errorMessage', null)
+        ->assertDispatched('stream-cancelled');
+
+    expect(sendButtonIsDisabled($component->html()))->toBeFalse();
+});
+
+test('switching conversation while streaming resets the processing state', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->assertSet('isProcessing', true)
+        ->call('selectSession', $session->id)
+        ->assertSet('isProcessing', false)
+        ->assertSet('errorMessage', null)
+        ->assertSet('sessionId', $session->id)
+        ->assertDispatched('chat-session-activated', sessionId: $session->id);
+});
+
+test('starting a new conversation while streaming resets the processing state', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('newChat')
+        ->assertSet('isProcessing', false)
+        ->assertSet('sessionId', null)
+        ->assertDispatched('chat-session-activated');
+});
+
+test('a late completion after cancellation does not switch the conversation back', function () {
+    $abandoned = ChatSession::factory()->create(['user_id' => $this->user->id]);
+    $current = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->call('selectSession', $abandoned->id)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('cancelProcessing')
+        ->call('selectSession', $current->id)
+        ->dispatch('conversation-completed', sessionId: $abandoned->id)
+        ->assertSet('sessionId', $current->id)
+        ->assertSet('isProcessing', false);
+});
+
+test('a late failure after cancellation does not surface a stale error', function () {
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('cancelProcessing')
+        ->dispatch('conversation-failed', message: 'Koneksi terputus.')
+        ->assertSet('errorMessage', null)
+        ->assertSet('isProcessing', false);
+});
+
+test('a persisted conversation syncs the sidebar and the selected session', function () {
+    $session = ChatSession::factory()->create(['user_id' => $this->user->id]);
+
+    $this->actingAs($this->user);
+
+    Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->call('conversationCompleted', $session->id)
+        ->assertSet('isProcessing', false)
+        ->assertSet('sessionId', $session->id)
+        ->assertDispatched('chat-sessions-refreshed')
+        ->assertDispatched('chat-session-activated', sessionId: $session->id);
+});
+
+test('the composer is released after every terminal failure path', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt')
+        ->dispatch('conversation-failed', message: 'Layanan LLM tidak dapat dihubungi.')
+        ->assertSet('isProcessing', false);
+
+    expect(sendButtonIsDisabled($component->html()))->toBeFalse();
+
+    // Retrying re-enters the same lifecycle and can fail again without sticking.
+    $component->call('retryPrompt')
+        ->assertSet('isProcessing', true)
+        ->dispatch('conversation-failed', message: 'Layanan LLM tidak dapat dihubungi.')
+        ->assertSet('isProcessing', false)
+        ->assertSet('errorMessage', 'Layanan LLM tidak dapat dihubungi.');
+});
+
+test('the cancel action is only offered while processing', function () {
+    $this->actingAs($this->user);
+
+    $component = Livewire::test(AgenticChatWorkspace::class)
+        ->set('prompt', 'Pertanyaan')
+        ->call('sendPrompt');
+
+    expect($component->html())->toContain('data-chat-cancel');
+
+    $component->call('cancelProcessing');
+
+    expect($component->html())->not->toContain('data-chat-cancel');
 });

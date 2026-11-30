@@ -467,7 +467,7 @@ Selain API, modul ini memiliki antarmuka obrolan di dalam aplikasi Roku:
 | **Autentikasi dan Validasi Sanctum** | 20% | Instalasi Laravel Sanctum, trait `HasApiTokens` pada model `User`, penanganan exception 401 JSON global, FormRequest `ChatAiRequest` berbahasa Indonesia, pembatasan kepemilikan sesi, dan rate limiting throttle. |
 | **Logging dan Riwayat Database** | 20% | Migrasi additive `chat_logs`, model `ChatLog`, factory, seeder, relasi Eloquent, scoping data pengguna (`GET /api/chat-ai/history`), eager loading anti N+1, penulisan `chat_messages` dan `chat_logs` dalam satu DB transaction, serta penyimpanan token usage `NULL`-safe. |
 | **Standardisasi JSON via API Resource** | 10% | Transformasi melalui `ChatLogResource` dengan format timestamp `Y-m-d H:i:s` dan envelope konsisten berstatus `success` atau `error`. |
-| **Fitur Unggulan Challenge A+** | 10% | Implementasi lengkap ketiga challenge: (1) SSE Streaming `POST /api/chat-ai/stream` dengan event `[DONE]` dan larangan pencampuran penyedia setelah output pertama, (2) Server-side System Prompt Injection HR Roku, dan (3) Automatic Fallback dari Ollama ke Senopati AI ITS yang hanya aktif untuk kegagalan sementara. |
+| **Fitur Unggulan Challenge A+** | 10% | Fitur backend modul API Hub, BUKAN challenge Pertemuan 12: SSE streaming pada POST /api/chat-ai/stream, injeksi system prompt HR Roku di sisi server, dan fallback otomatis Ollama ke Senopati untuk kegagalan sementara. Pemetaan challenge A+ Pertemuan 12 (SSE typing simulation, code visualizer, polling log) ada di bagian Pertemuan 12 di bawah. |
 | **Kerapian Kode dan Standar PSR-12** | 10% | Pemenuhan standar PSR-12 melalui Laravel Pint, penataan direktori modular (Controllers/Api, Requests, Resources, Services/Llm), type hints, return types, dan ketiadaan kode sampah / debug statemen. |
 
 
@@ -660,6 +660,36 @@ php artisan test --compact tests/Unit/CodeBlockExtractorTest.php
 php artisan test --compact            # seluruh suite
 ```
 
+### 4.1 MySQL (relational persistence untuk demo)
+
+Workspace ini menyimpan percakapan di database relasional (MySQL/PostgreSQL/SQLite) melalui Eloquent. Untuk demo kelas dengan MySQL:
+
+```bash
+# 1. Buat database (jangan pakai migrate:fresh)
+mysql -u root -p -e "CREATE DATABASE IF NOT EXISTS roku CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;"
+
+# 2. Arahkan .env ke MySQL
+# DB_CONNECTION=mysql
+# DB_HOST=127.0.0.1
+# DB_PORT=3306
+# DB_DATABASE=roku
+# DB_USERNAME=root
+# DB_PASSWORD=
+
+# 3. Migrasi additive lalu verifikasi
+php artisan config:clear
+php artisan migrate --no-interaction
+php artisan migrate:status
+```
+
+Catatan penting:
+
+- `DB_DATABASE` harus berisi nama database MySQL (`roku`), bukan path SQLite seperti default `.env` lokal.
+- Jangan menjalankan `migrate:fresh` atau `db:wipe` pada database yang sudah berisi data rekrutmen; semua migrasi bersifat additive.
+- Skema sudah diverifikasi kompilasinya untuk MySQL: seluruh tabel `chat_*` memakai `bigint unsigned`, `longtext`, `json` (MySQL 8 / MariaDB 10.5+), charset `utf8mb4`, foreign key `on delete cascade` (`chat_sessions.user_id`, `chat_messages.chat_session_id`, `chat_logs.*`), serta index `chat_messages(chat_session_id, created_at, id)` dan `chat_logs(user_id, created_at)`.
+- Pengujian otomatis tetap memakai SQLite `:memory:` (lihat `phpunit.xml`) agar tidak menyentuh database demo. Jika ingin menjalankan suite terhadap MySQL, gunakan database uji terpisah (mis. `roku_test`) karena `RefreshDatabase` mengosongkan skema.
+- **Keterbatasan `php artisan serve` lokal:** server bawaan PHP hanya satu worker, sehingga aksi Livewire (mis. **Batalkan** atau pindah sesi) yang dikirim saat SSE masih berjalan baru dieksekusi setelah request stream selesai. Di php-fpm/Octane keduanya berjalan paralel. Transport tetap menghentikan pembacaan chunk dan membuka kembali tombol seketika.
+
 ### 5. Fitur
 
 **Wajib**
@@ -667,7 +697,8 @@ php artisan test --compact            # seluruh suite
 - Dua komponen Livewire yang saling berkomunikasi lewat event (`ChatSessionSidebar` dan `AgenticChatWorkspace`).
 - Workspace hanya untuk pengguna terautentikasi (`auth`); kepemilikan sesi divalidasi pada URL, aksi Livewire, payload event, dan endpoint stream.
 - Prompt reaktif `wire:model` dengan `wire:submit`, Enter kirim / Shift+Enter baris baru, penolakan prompt kosong, batas 1000 karakter, penghitung karakter, input dibersihkan setelah submit, dan auto-scroll ke jawaban terbaru.
-- Loading state nyata: `wire:loading`, `wire:loading.attr="disabled"`, label berubah menjadi "AI sedang berpikir…", tombol disabled selama seluruh operasi, dan `aria-busy` pada panel.
+- Loading state nyata: `wire:loading`, `wire:loading.attr="disabled"`, label berubah menjadi "AI sedang berpikir…", tombol disabled selama seluruh operasi, `aria-busy` pada panel, dan tombol **Batalkan** sebagai jalan keluar eksplisit.
+- Semua transisi state dipulihkan: sukses, error HTTP, kegagalan penyedia, event `error` SSE, timeout (default 120 detik, bisa diatur lewat `AGENTIC_CHAT_STREAM_TIMEOUT_MS`), pembatalan browser, pindah sesi, obrolan baru, dan retry yang gagal. Jika komponen Livewire tidak dapat dihubungi, halaman dimuat ulang sehingga workspace tidak pernah terkunci.
 - Persistensi database penuh melalui `ChatSession`, `ChatMessage`, `ChatLog`, dan `ChatConversationService` (transaksi, tanpa duplikasi saat melanjutkan sesi).
 - Riwayat bertahan setelah refresh atau berpindah sesi; metadata model/penyedia/token tampil di header.
 - Tata letak responsif: sidebar kolom pada desktop, chip riwayat yang dapat di-scroll horizontal pada mobile, panel kode tidak meluber dari viewport.
@@ -709,8 +740,23 @@ Tangkapan layar loading state dan response direkam lewat browser sungguhan terha
 1. `sendPrompt()` memvalidasi, mengosongkan input, menetapkan `isProcessing = true`, lalu mengirim event `stream-requested`.
 2. Tombol memakai `wire:loading.attr="disabled"` (menutup jeda round-trip Livewire) sekaligus atribut `@disabled($isProcessing)`.
 3. Livewire melepas kembali atribut `disabled` pada tombol submit begitu request-nya selesai. Transport SSE karena itu mengunci ulang tombol selama stream hidup (`lockComposer()` di `resources/js/agentic-chat.js`) dan melepasnya pada blok `finally`.
-4. Setelah `conversationCompleted()` atau `conversationFailed()`, state server kembali idle sehingga tombol dan input aktif lagi, termasuk pada jalur gagal, batal, dan timeout 120 detik.
+4. Setelah `conversationCompleted()`, `conversationFailed()`, atau `cancelProcessing()`, state server kembali idle sehingga tombol dan input aktif lagi — termasuk pada jalur gagal, batal, dan timeout.
 5. `sendPrompt()` menolak submit kedua selama `isProcessing` bernilai true, dan transport memiliki guard `state.streaming`, sehingga tidak ada request LLM ganda.
+
+**Memanggil Livewire dari JavaScript.** Transport memakai API publik Livewire, bukan properti internal DOM:
+
+```js
+const element = document.querySelector('[data-agentic-chat]');
+const component = window.Livewire.find(element.getAttribute('wire:id'));
+
+await component.call('conversationCompleted', sessionId);
+await component.call('conversationFailed', message);
+await component.call('cancelProcessing');
+```
+
+Pada Livewire 4, `Livewire.find()` mengembalikan proxy `$wire` (bukan instance komponen), sehingga `find(id).$wire` justru berisi fallback method. Helper `wire()` di `agentic-chat.js` menangani kedua versi dan mengembalikan `false` bila komponen tidak dapat dijangkau, lalu `recoverWorkspace()` memuat ulang halaman sebagai langkah terakhir.
+
+**Sinkronisasi sidebar.** Komponen induk mengirim event `chat-session-activated` (payload `sessionId`, boleh `null`) setiap kali sesi berubah: pilih sesi, obrolan baru, atau selesai streaming. `ChatSessionSidebar` mendengarkannya lewat `#[On]`, sehingga sesi baru langsung muncul (dengan `chat-sessions-refreshed`), tersorot, dan URL `?session=` ikut diperbarui oleh atribut `#[Url]`.
 
 ### 8. Pemetaan acceptance criteria
 
@@ -727,3 +773,19 @@ Tangkapan layar loading state dan response direkam lewat browser sungguhan terha
 | Integrasi LLM | Reuse `ChatConversationService`, `LlmManager`, `OllamaClient`, `SenopatiClient` |
 | SSE | `tests/Feature/AgenticChatWorkspaceTest.php` (chunk, `[DONE]`, error aman) |
 | Challenge 2 | `tests/Unit/CodeBlockExtractorTest.php`, tes panel kode di workspace, `resources/js/code-visualizer.js` |
+| Integrasi JS Livewire | `Livewire.find(wire:id).call(...)` di `resources/js/agentic-chat.js`; verifikasi browser pada alur sukses dan gagal |
+| Transisi state | 8 tes di `tests/Feature/AgenticChatWorkspaceTest.php` (sukses, gagal, cancel, pindah sesi, obrolan baru, retry, callback terlambat, tombol disabled) |
+| Sinkronisasi sidebar | 4 tes di `tests/Feature/ChatSessionSidebarTest.php` (`chat-session-activated`, highlight, refresh, sesi baru) |
+
+### 9. Catatan higiene repositori
+
+Commit fitur Pertemuan 12 ikut membawa berkas yang **bukan** bagian implementasi, karena hook Composer/MCP meregenerasinya otomatis:
+
+| Path | Asal | Perlu dipertahankan? |
+| :--- | :--- | :--- |
+| `.agents/skills/**`, `.claude/skills/**` | `boost:update` (dijalankan `post-autoload-dump`); `.claude/skills` adalah salinan identik dari `.agents/skills` | Bukan kode aplikasi; aman diabaikan saat review, dan akan muncul lagi setiap `composer install` |
+| `public/js/filament/**`, `public/css/filament/**` | `filament:upgrade` (hook `post-autoload-dump`) | Ya, agar aset Filament sesuai versi di `composer.lock`; jangan diedit manual |
+| `composer.lock` | `composer install/update` (bump dependensi transitive) | Ya, lockfile harus konsisten |
+| `AGENTS.md`, `CLAUDE.md` | Blok panduan Boost yang diregenerasi otomatis | Ya, instruksi proyek tetap dipertahankan |
+
+Berkas implementasi yang benar-benar relevan pada commit tersebut: `app/Livewire/*`, `app/Support/CodeBlockExtractor.php`, `resources/js/*`, `resources/css/app.css`, `resources/views/livewire/*`, `tests/**`, `README.md`, `docs/screenshots/**`, `phpunit.xml`, `package.json`/`package-lock.json`.

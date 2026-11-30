@@ -18,6 +18,7 @@ use Livewire\Component;
  * streaming happens in the browser against the shared SSE endpoint
  * (POST /agentic-chat/stream), which persists the exchange atomically and then
  * reports back through the `conversation-completed` / `conversation-failed` events.
+ * `cancelProcessing()` is the explicit recovery path for every interruption.
  */
 class AgenticChatWorkspace extends Component
 {
@@ -47,14 +48,29 @@ class AgenticChatWorkspace extends Component
     public function selectSession(int $sessionId): void
     {
         $this->sessionId = $this->ownedSession($sessionId)->id;
-        $this->errorMessage = null;
+        $this->resetTransientState();
+
+        $this->dispatch('chat-session-activated', sessionId: $this->sessionId);
     }
 
     #[On('chat-new-requested')]
     public function newChat(): void
     {
         $this->sessionId = null;
-        $this->errorMessage = null;
+        $this->resetTransientState();
+
+        $this->dispatch('chat-session-activated', sessionId: null);
+    }
+
+    /**
+     * Explicit escape hatch: clears the processing state even when the browser
+     * transport died before it could report back.
+     */
+    public function cancelProcessing(): void
+    {
+        $this->resetTransientState();
+
+        $this->dispatch('stream-cancelled');
     }
 
     public function sendPrompt(): void
@@ -92,24 +108,41 @@ class AgenticChatWorkspace extends Component
 
     /**
      * Called from the browser once a streamed answer has been persisted.
+     *
+     * Ignored when nothing is in flight so a delayed callback cannot hijack a
+     * conversation the user has already moved on from.
      */
     #[On('conversation-completed')]
     public function conversationCompleted(int $sessionId): void
     {
+        if (! $this->isProcessing) {
+            return;
+        }
+
         $this->sessionId = $this->ownedSession($sessionId)->id;
-        $this->isProcessing = false;
-        $this->errorMessage = null;
+        $this->resetTransientState();
 
         $this->dispatch('chat-sessions-refreshed');
+        $this->dispatch('chat-session-activated', sessionId: $this->sessionId);
     }
 
     #[On('conversation-failed')]
     public function conversationFailed(?string $message = null): void
     {
+        if (! $this->isProcessing) {
+            return;
+        }
+
         $this->isProcessing = false;
         $this->errorMessage = $message !== null && trim($message) !== ''
             ? Str::limit(trim($message), 200)
             : 'Permintaan gagal diproses. Silakan coba lagi.';
+    }
+
+    private function resetTransientState(): void
+    {
+        $this->isProcessing = false;
+        $this->errorMessage = null;
     }
 
     public function render(): View
