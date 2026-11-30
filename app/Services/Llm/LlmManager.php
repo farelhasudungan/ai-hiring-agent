@@ -23,6 +23,17 @@ class LlmManager implements LlmClientInterface
         $this->config = $config ?? config('llm', []);
     }
 
+    public function withTimeout(int $timeout): self
+    {
+        return new self(
+            defaultProvider: $this->defaultProvider,
+            config: [
+                ...($this->config ?? []),
+                'timeout' => max(1, $timeout),
+            ],
+        );
+    }
+
     public function client(?string $provider = null): LlmClientInterface
     {
         $provider = $provider ?? $this->defaultProvider;

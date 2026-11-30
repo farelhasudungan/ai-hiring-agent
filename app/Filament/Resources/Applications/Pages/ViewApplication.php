@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Applications\Pages;
 
+use App\Filament\Resources\Applications\Actions\AnalyzeApplicationAction;
 use App\Filament\Resources\Applications\Actions\ArchiveApplicationAction;
 use App\Filament\Resources\Applications\Actions\UploadApplicationDocumentAction;
 use App\Filament\Resources\Applications\ApplicationResource;
@@ -25,6 +26,7 @@ class ViewApplication extends ViewRecord
     protected function getHeaderActions(): array
     {
         return [
+            AnalyzeApplicationAction::make(),
             UploadApplicationDocumentAction::make(),
             EditAction::make(),
             ArchiveApplicationAction::make(),

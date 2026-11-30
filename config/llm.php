@@ -17,6 +17,7 @@ return [
     |--------------------------------------------------------------------------
     */
     'timeout' => (int) env('LLM_TIMEOUT', 30),
+    'screening_timeout' => (int) env('LLM_SCREENING_TIMEOUT', 120),
     'connect_timeout' => (int) env('LLM_CONNECT_TIMEOUT', 3),
 
     /*

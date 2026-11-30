@@ -39,6 +39,39 @@ class Job extends Model
         return $this->hasMany(JobQuestion::class)->orderBy('sort_order')->orderBy('id');
     }
 
+    public function criteria(): HasMany
+    {
+        return $this->hasMany(JobCriterion::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * Normalized criteria rubric with effective percentage weights summing to 100.
+     *
+     * @return list<array{id: string, name: string, description: string, weight: int, normalized_weight: float}>
+     */
+    public function effectiveCriteria(): array
+    {
+        $configured = $this->relationLoaded('criteria')
+            ? $this->criteria
+            : $this->criteria()->get();
+
+        $raw = $configured->isNotEmpty()
+            ? $configured->map(fn (JobCriterion $criterion): array => [
+                'id' => 'criterion_'.$criterion->id,
+                'name' => $criterion->name,
+                'description' => (string) ($criterion->description ?? ''),
+                'weight' => max(1, (int) $criterion->weight),
+            ])->values()->all()
+            : JobCriterion::defaultRubric();
+
+        $totalWeight = max(1, array_sum(array_column($raw, 'weight')));
+
+        return array_map(static fn (array $item): array => [
+            ...$item,
+            'normalized_weight' => round(($item['weight'] / $totalWeight) * 100, 1),
+        ], $raw);
+    }
+
     public function portalUrl(): string
     {
         return CompanySubdomain::jobUrl($this);

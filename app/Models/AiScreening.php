@@ -19,6 +19,22 @@ class AiScreening extends Model
     /** @use HasFactory<AiScreeningFactory> */
     use HasFactory;
 
+    /** @return array<string, string> */
+    public static function recommendationOptions(): array
+    {
+        return [
+            'strong_match' => 'Sangat Cocok',
+            'shortlist' => 'Shortlist',
+            'review' => 'Perlu Ditinjau',
+            'reject' => 'Kurang Cocok',
+        ];
+    }
+
+    public function recommendationLabel(): string
+    {
+        return self::recommendationOptions()[$this->recommendation ?? ''] ?? '—';
+    }
+
     public function application(): BelongsTo
     {
         return $this->belongsTo(Application::class);

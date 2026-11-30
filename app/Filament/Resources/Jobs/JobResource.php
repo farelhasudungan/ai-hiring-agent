@@ -35,7 +35,7 @@ class JobResource extends Resource
     {
         return parent::getEloquentQuery()
             ->where('company_id', Filament::auth()->user()?->company_id)
-            ->with(['company', 'questions']);
+            ->with(['company', 'questions', 'criteria']);
     }
 
     public static function form(Schema $schema): Schema

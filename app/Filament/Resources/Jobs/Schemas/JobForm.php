@@ -43,6 +43,47 @@ class JobForm
                             ->nestedRecursiveRules(['required', 'string', 'max:100']),
                     ]),
 
+                Section::make('Kriteria & Bobot Penilaian AI')
+                    ->description('Tentukan kriteria dan bobot penilaian lowongan ini. AI akan membandingkan setiap pelamar dengan kebutuhan dan bobot penilaian yang sama. Jika dikosongkan, sistem menggunakan rubrik standar (Keahlian 40%, Pengalaman 35%, Pendidikan 15%, Profil & Jawaban 10%).')
+                    ->schema([
+                        Repeater::make('criteria')
+                            ->relationship('criteria')
+                            ->orderColumn('sort_order')
+                            ->hiddenLabel()
+                            ->defaultItems(0)
+                            ->addActionLabel('Tambah kriteria penilaian')
+                            ->collapsible()
+                            ->cloneable()
+                            ->itemLabel(fn (array $state): string => filled($state['name'] ?? null)
+                                ? $state['name'].' (Bobot '.($state['weight'] ?? 25).')'
+                                : 'Kriteria baru')
+                            ->columns(3)
+                            ->schema([
+                                TextInput::make('name')
+                                    ->label('Nama kriteria')
+                                    ->placeholder('Contoh: Keahlian Laravel & Arsitektur Backend')
+                                    ->required()
+                                    ->maxLength(150)
+                                    ->columnSpan(2),
+                                TextInput::make('weight')
+                                    ->label('Bobot')
+                                    ->numeric()
+                                    ->integer()
+                                    ->required()
+                                    ->default(25)
+                                    ->minValue(1)
+                                    ->maxValue(100)
+                                    ->suffix('poin')
+                                    ->helperText('Dinormalisasi otomatis ke 100%.'),
+                                Textarea::make('description')
+                                    ->label('Indikator penilaian (opsional)')
+                                    ->placeholder('Jelaskan hal yang dicari HR pada kriteria ini agar penilaian AI konsisten.')
+                                    ->rows(2)
+                                    ->maxLength(1000)
+                                    ->columnSpanFull(),
+                            ]),
+                    ]),
+
                 Section::make('Pertanyaan & Dokumen Formulir Lamaran')
                     ->description('Tambahkan pertanyaan atau permintaan berkas khusus (seperti Transkrip Nilai, Ijazah, Sertifikat, atau Portofolio) untuk lowongan ini.')
                     ->schema([

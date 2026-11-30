@@ -45,6 +45,7 @@ class ApplicationResource extends Resource
             ->with([
                 'candidate',
                 'job',
+                'latestAiScreening',
                 'answers.document',
                 'reviewer' => fn (BelongsTo $query): BelongsTo => $query
                     ->where('company_id', Filament::auth()->user()?->company_id),

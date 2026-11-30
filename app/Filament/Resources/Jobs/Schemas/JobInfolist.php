@@ -46,6 +46,23 @@ class JobInfolist
                         TextEntry::make('created_at')->label('Dibuat')->dateTime('d M Y H:i'),
                         TextEntry::make('updated_at')->label('Diperbarui')->dateTime('d M Y H:i'),
                     ]),
+                Section::make('Kriteria & Bobot Penilaian AI')
+                    ->description(fn (Job $record): string => $record->criteria->isNotEmpty()
+                        ? 'Setiap pelamar pada lowongan ini dinilai oleh AI menggunakan kriteria dan bobot berikut.'
+                        : 'Menggunakan rubrik penilaian standar Roku. Edit lowongan untuk menyesuaikan kriteria & bobot khusus.')
+                    ->schema([
+                        RepeatableEntry::make('effective_criteria')
+                            ->hiddenLabel()
+                            ->state(fn (Job $record): array => $record->effectiveCriteria())
+                            ->columns(3)
+                            ->schema([
+                                TextEntry::make('name')->label('Kriteria'),
+                                TextEntry::make('normalized_weight')->label('Bobot efektif')
+                                    ->badge()
+                                    ->formatStateUsing(fn (mixed $state): string => $state.'%'),
+                                TextEntry::make('description')->label('Indikator')->placeholder('—'),
+                            ]),
+                    ]),
                 Section::make('Pertanyaan Formulir Lamaran')
                     ->schema([
                         RepeatableEntry::make('questions')

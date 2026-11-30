@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Applications\Tables;
 
 use App\Filament\Resources\Applications\Actions\ArchiveApplicationAction;
+use App\Models\AiScreening;
 use App\Models\Application;
 use App\Models\Job;
 use Filament\Actions\ViewAction;
@@ -25,7 +26,13 @@ class ApplicationsTable
                 TextColumn::make('status')->label('Status')->sortable()
                     ->formatStateUsing(fn (string $state): string => Application::statusOptions()[$state] ?? $state),
                 TextColumn::make('submitted_at')->label('Tanggal melamar')->dateTime('d M Y H:i')->sortable(),
-                TextColumn::make('latest_match_score')->label('Skor')->numeric()->sortable()->placeholder('Belum dinilai'),
+                TextColumn::make('latest_match_score')->label('Skor AI')->numeric()->sortable()
+                    ->formatStateUsing(fn (?int $state): string => $state !== null ? "{$state}%" : 'Belum dinilai')
+                    ->placeholder('Belum dinilai'),
+                TextColumn::make('latestAiScreening.recommendation')->label('Rekomendasi AI')
+                    ->badge()
+                    ->formatStateUsing(fn (?string $state): string => AiScreening::recommendationOptions()[$state ?? ''] ?? '—')
+                    ->placeholder('—'),
             ])
             ->filters([
                 SelectFilter::make('job_id')->label('Lowongan')->searchable()

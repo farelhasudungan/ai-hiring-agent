@@ -10,6 +10,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
     'company_id', 'candidate_id', 'job_id', 'source', 'status', 'latest_match_score',
@@ -82,6 +83,11 @@ class Application extends Model
     public function aiScreenings(): HasMany
     {
         return $this->hasMany(AiScreening::class);
+    }
+
+    public function latestAiScreening(): HasOne
+    {
+        return $this->hasOne(AiScreening::class)->latestOfMany('id');
     }
 
     public function emailMessages(): HasMany
