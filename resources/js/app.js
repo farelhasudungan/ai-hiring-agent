@@ -1,3 +1,5 @@
+import { initAgenticChat } from './agentic-chat';
+import { initCodeVisualizer } from './code-visualizer';
 import { initCandidateDemo, initScrollAnimations } from './landing';
 
 const menuToggle = document.querySelector('[data-menu-toggle]');
@@ -31,3 +33,5 @@ if (menuToggle && navigation) {
 
 initCandidateDemo();
 initScrollAnimations();
+initAgenticChat();
+initCodeVisualizer();
