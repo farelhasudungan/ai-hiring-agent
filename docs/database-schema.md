@@ -3,9 +3,10 @@
 This document describes the application's database schema, its relationships,
 and the conventions used by the migrations and Eloquent models.
 
-- **Database:** PostgreSQL (configured through `DB_CONNECTION=pgsql`)
+- **Database:** PostgreSQL 16 on the dev VPS. `.env.example` uses SQLite, and the
+  tests use in-memory SQLite.
 - **Source of truth:** migrations in `database/migrations/`
-- **Last verified:** 2026-11-04
+- **Last verified:** 2026-12-07
 - **Architecture context:** [architecture.md](architecture.md)
 
 ## Contents
@@ -17,60 +18,52 @@ and the conventions used by the migrations and Eloquent models.
   - [3.1 Tenancy and identity](#31-tenancy-and-identity)
   - [3.2 Jobs and applications](#32-jobs-and-applications)
   - [3.3 Documents and AI](#33-documents-and-ai)
-  - [3.4 Forms](#34-forms)
-  - [3.5 Ingestion and audit](#35-ingestion-and-audit)
+  - [3.4 AI settings and chat](#34-ai-settings-and-chat)
+  - [3.5 Audit and settings](#35-audit-and-settings)
   - [3.6 Framework tables](#36-framework-tables)
 - [4. Status and type values](#4-status-and-type-values)
-- [5. Delete behavior](#5-delete-behavior)
-- [6. Model map](#6-model-map)
-- [7. Data flows](#7-data-flows)
-  - [7.1 Form and document application](#71-form-and-document-application)
-  - [7.2 Form-only and document-only screening](#72-form-only-and-document-only-screening)
-  - [7.3 Email ingestion](#73-email-ingestion)
-- [8. Operational notes](#8-operational-notes)
-- [9. Migrations and seeding](#9-migrations-and-seeding)
-  - [Migration order](#migration-order)
-  - [Local setup](#local-setup)
-- [10. Known limitations and future work](#10-known-limitations-and-future-work)
+- [5. Application status lifecycle](#5-application-status-lifecycle)
+- [6. Delete behavior](#6-delete-behavior)
+- [7. Model map](#7-model-map)
+- [8. Data flows](#8-data-flows)
+- [9. Operational notes](#9-operational-notes)
+- [10. Migrations and seeding](#10-migrations-and-seeding)
+- [11. Known limitations](#11-known-limitations)
 
 ## 1. Conventions
 
 - Primary keys are auto-incrementing `bigint` columns named `id`.
-- Foreign keys use the `{model}_id` convention.
+- Foreign keys use the `{model}_id` convention, except `applications.job_id`,
+  `ai_screenings.job_id`, `chat_conversations.job_id`, and
+  `chat_messages.conversation_id`.
 - Tenant-owned top-level records carry `company_id`.
 - `created_at` and `updated_at` are nullable timestamps unless noted.
-- JSON data is stored in PostgreSQL `json` columns and cast to arrays by models.
+- JSON data is stored in `json` columns and cast to arrays by models.
 - Status, type, plan, source, and role values are strings. They are **not**
-  database enums; the allowed values are enforced by application code and
-  documented in [section 4](#4-status-and-type-values).
-- Company scoping is not enforced by the database. Every query that reads or
+  database enums. Application code enforces the allowed values, which are
+  listed in [section 4](#4-status-and-type-values).
+- The database does not enforce company scoping. Every query that reads or
   writes tenant data must apply `company_id` scoping explicitly.
 - The recruitment vacancy table is `job_postings`, not `jobs`. Laravel's
   database queue uses `queue_jobs`, configured through `DB_QUEUE_TABLE`.
-- There are no soft-delete columns. Deletion behavior is controlled by foreign
-  key actions; see [section 5](#5-delete-behavior).
+- There are no soft-delete columns. Foreign key actions control deletion. See
+  [section 6](#6-delete-behavior).
 
 ### 1.1 Table map
 
 | Table | Domain | Purpose |
 | --- | --- | --- |
-| `companies` | Tenancy | Company/tenant record |
+| `companies` | Tenancy | Company (tenant) record |
 | `users` | Tenancy | Admin, HR, interviewer, and viewer accounts |
 | `job_postings` | Jobs | Recruitment vacancies and requirements |
-| `candidates` | Jobs | Candidate profiles |
-| `applications` | Jobs | A candidate's application to a job |
-| `application_documents` | Documents & AI | Resumes, cover letters, portfolios, parsed text |
-| `ai_screenings` | Documents & AI | AI scores, recommendations, and screening history |
-| `forms` | Forms | Google Forms-style form definitions |
-| `form_sections` | Forms | Form pages/sections |
-| `form_fields` | Forms | Questions and field configuration |
-| `form_field_options` | Forms | Choices for selectable fields |
-| `form_submissions` | Forms | Submitted form responses |
-| `form_answers` | Forms | One answer per field per submission |
-| `form_answer_files` | Forms | File-upload answers |
-| `email_messages` | Ingestion | Gmail ingestion and processing state |
+| `applications` | Jobs | One candidate for one job, with the candidate's contact details |
+| `application_documents` | Documents and AI | Uploaded PDFs, sheet rows, Drive links, and parsed text |
+| `ai_screenings` | Documents and AI | AI scores, recommendations, and screening history |
+| `ai_provider_settings` | AI settings | AI providers a company configured, in fallback order |
+| `chat_conversations` | Chat | A user's AI chat about candidates |
+| `chat_messages` | Chat | Questions and answers in a conversation |
 | `activity_logs` | Audit | Append-only activity history |
-| `settings` | Audit | Global key/value settings |
+| `settings` | Settings | Global key and value pairs. No code reads or writes it. |
 | `password_reset_tokens` | Framework | Password reset tokens |
 | `sessions` | Framework | Database-backed sessions |
 | `cache` | Framework | Database cache store |
@@ -79,44 +72,34 @@ and the conventions used by the migrations and Eloquent models.
 | `job_batches` | Framework | Batched queue jobs |
 | `failed_jobs` | Framework | Failed queue jobs |
 
+The forms tables, `candidates`, and `email_messages` existed in earlier
+migrations and were dropped. See [section 10](#10-migrations-and-seeding).
+
 ## 2. Entity relationship diagram
 
 ```mermaid
 erDiagram
     COMPANIES ||--o{ USERS : "has"
     COMPANIES ||--o{ JOB_POSTINGS : "owns"
-    COMPANIES ||--o{ CANDIDATES : "owns"
     COMPANIES ||--o{ APPLICATIONS : "owns"
-    COMPANIES ||--o{ FORMS : "owns"
+    COMPANIES ||--o{ AI_PROVIDER_SETTINGS : "configures"
+    COMPANIES ||--o{ CHAT_CONVERSATIONS : "owns"
 
-    USERS |o--o{ FORMS : "creates"
+    USERS |o--o{ APPLICATIONS : "reviews"
+    USERS ||--o{ CHAT_CONVERSATIONS : "starts"
+    USERS |o--o{ ACTIVITY_LOGS : "performs"
 
-    JOB_POSTINGS }o--o| FORMS : "uses"
     JOB_POSTINGS ||--o{ APPLICATIONS : "receives"
     JOB_POSTINGS ||--o{ AI_SCREENINGS : "evaluates"
-    JOB_POSTINGS |o--o{ FORM_SUBMISSIONS : "targets"
-
-    CANDIDATES ||--o{ APPLICATIONS : "submits"
-    CANDIDATES |o--o{ FORM_SUBMISSIONS : "identifies"
+    JOB_POSTINGS |o--o{ CHAT_CONVERSATIONS : "scopes"
 
     APPLICATIONS ||--o{ APPLICATION_DOCUMENTS : "has"
     APPLICATIONS ||--o{ AI_SCREENINGS : "has"
-    APPLICATIONS |o--o{ FORM_SUBMISSIONS : "receives"
+    APPLICATIONS |o--o{ ACTIVITY_LOGS : "logs"
 
-    FORMS ||--o{ FORM_SECTIONS : "contains"
-    FORMS ||--o{ FORM_FIELDS : "defines"
-    FORMS ||--o{ FORM_SUBMISSIONS : "collects"
-
-    FORM_SECTIONS |o--o{ FORM_FIELDS : "groups"
-    FORM_FIELDS ||--o{ FORM_FIELD_OPTIONS : "offers"
-    FORM_FIELDS ||--o{ FORM_ANSWERS : "answered_by"
-
-    FORM_SUBMISSIONS ||--o{ FORM_ANSWERS : "contains"
-    FORM_ANSWERS ||--o{ FORM_ANSWER_FILES : "uploads"
-    FORM_ANSWER_FILES }o--o| APPLICATION_DOCUMENTS : "links"
-
-    AI_SCREENINGS }o--o| FORM_SUBMISSIONS : "uses"
     AI_SCREENINGS }o--o| APPLICATION_DOCUMENTS : "reads"
+
+    CHAT_CONVERSATIONS ||--o{ CHAT_MESSAGES : "contains"
 ```
 
 ## 3. Table reference
@@ -131,19 +114,15 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `name` | varchar(255) | no | — | Company display name |
-| `slug` | varchar(255) | no | — | Unique company identifier |
+| `slug` | varchar(255) | no | — | Unique. `AuthService` appends a UUID to the slugged name. |
 | `plan` | varchar(255) | no | `free` | `free`, `pro`, `enterprise` |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** unique `slug`.
 
-- `companies_pkey` on `id`
-- `companies_slug_unique` on `slug`
-
-**Relationships**
-
-- `users()`, `jobPostings()`, `candidates()`, `applications()`, `forms()`
+**Relationships:** `users()`, `jobPostings()`, `applications()`,
+`aiProviderSettings()` (ordered by `id`).
 
 #### `users`
 
@@ -154,30 +133,23 @@ erDiagram
 | `id` | bigint | no | auto | Primary key |
 | `name` | varchar(255) | no | — | |
 | `email` | varchar(255) | no | — | Unique login email |
-| `email_verified_at` | timestamp | yes | — | Laravel email verification |
+| `email_verified_at` | timestamp | yes | — | |
 | `password` | varchar(255) | no | — | Hashed password |
-| `remember_token` | varchar(100) | yes | — | Laravel "remember me" token |
+| `remember_token` | varchar(100) | yes | — | |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
-| `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
+| `company_id` | bigint | yes | — | FK to `companies.id`, `RESTRICT` |
 | `role` | varchar(255) | no | `viewer` | `admin`, `hr`, `interviewer`, `viewer` |
 
-**Indexes / constraints**
+**Indexes and constraints:** unique `email`, index on `company_id`.
 
-- `users_pkey` on `id`
-- `users_email_unique` on `email`
-- `users_company_id_index` on `company_id`
-- `users_company_id_foreign` → `companies.id`, `ON DELETE RESTRICT`
+**Relationships:** `company()`, `reviewedApplications()` through
+`applications.reviewed_by`, `activityLogs()`.
 
-**Relationships**
-
-- `company()`
-- `reviewedApplications()` via `applications.reviewed_by`
-- `activityLogs()`
-- `createdForms()` via `forms.created_by`
-
-> `company_id` is required. `UserFactory` creates a company automatically when
-> no company is supplied.
+> A new user has no company and the `viewer` role. Creating a company sets
+> `company_id` and changes the role to `admin`. Only `admin` and `hr` users can
+> change job postings, run intake and screening, record decisions, configure AI,
+> and use the chat.
 
 ### 3.2 Jobs and applications
 
@@ -189,7 +161,6 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `form_id` | bigint | yes | — | FK to `forms.id`, `SET NULL`; application form |
 | `title` | varchar(255) | no | — | |
 | `department` | varchar(255) | yes | — | |
 | `location` | varchar(255) | yes | — | |
@@ -202,99 +173,53 @@ erDiagram
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** index on `company_id`, index on
+`(company_id, status)`.
 
-- `job_postings_pkey` on `id`
-- `job_postings_company_id_index` on `company_id`
-- `job_postings_company_id_status_index` on `(company_id, status)`
-- `job_postings_form_id_index` on `form_id`
-- FKs: `company_id` → `companies.id` (`RESTRICT`), `form_id` → `forms.id` (`SET NULL`)
-
-**Relationships**
-
-- `company()`, `applications()`, `aiScreenings()`, `form()`, `formSubmissions()`
-
-> `applications.job_id` and `ai_screenings.job_id` both point here. A form is
-> reusable: multiple job postings may reference the same form.
-
-#### `candidates`
-
-**Model:** `App\Models\Candidate`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `full_name` | varchar(255) | no | — | |
-| `email` | varchar(255) | no | — | Indexed, not unique |
-| `phone` | varchar(255) | yes | — | |
-| `linkedin_url` | varchar(255) | yes | — | |
-| `portfolio_url` | varchar(255) | yes | — | |
-| `source` | varchar(255) | no | `manual` | `form`, `gmail`, `manual`, `import` |
-| `source_meta` | json | yes | — | Source-specific metadata |
-| `notes` | text | yes | — | |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `candidates_pkey` on `id`
-- `candidates_company_id_index` on `company_id`
-- `candidates_email_index` on `email`
-- `candidates_company_id_foreign` → `companies.id` (`RESTRICT`)
-
-**Relationships**
-
-- `company()`, `applications()`, `emailMessages()`, `activityLogs()`,
-  `formSubmissions()`
-
-> Email is intentionally not unique. Imports and multiple sources can produce
-> duplicate candidates; deduplication is an application-level concern.
+**Relationships:** `company()`, `applications()`, `aiScreenings()`.
+`screenableApplications()` returns the applications that AI screening may pick.
 
 #### `applications`
 
 **Model:** `App\Models\Application`
 
+An application holds the candidate's details directly. There is no separate
+candidate table.
+
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `candidate_id` | bigint | no | — | FK to `candidates.id`, `RESTRICT` |
 | `job_id` | bigint | no | — | FK to `job_postings.id`, `RESTRICT` |
-| `source` | varchar(255) | no | `manual` | `form`, `gmail`, `manual` |
-| `status` | varchar(255) | no | `received` | See status values below |
-| `latest_match_score` | integer | yes | — | Denormalized latest AI score |
-| `latest_ai_status` | varchar(255) | yes | — | Denormalized latest AI status |
-| `latest_ai_at` | timestamp | yes | — | Denormalized latest AI timestamp |
-| `submitted_at` | timestamp | no | — | When the application was submitted |
-| `reviewed_at` | timestamp | yes | — | |
-| `reviewed_by` | bigint | yes | — | FK to `users.id`, `SET NULL` |
-| `notes` | text | yes | — | Recruiter notes |
+| `full_name` | varchar(255) | yes | — | From the sheet row, or filled by AI screening when empty |
+| `email` | varchar(255) | yes | — | Indexed. Filled the same way as `full_name`. |
+| `phone` | varchar(255) | yes | — | Filled by AI screening when empty |
+| `linkedin_url` | varchar(255) | yes | — | No code writes it yet |
+| `portfolio_url` | varchar(255) | yes | — | No code writes it yet |
+| `source` | varchar(255) | no | `manual` | `pdf` or `sheet` from intake |
+| `status` | varchar(255) | no | `received` | See [section 5](#5-application-status-lifecycle) |
+| `latest_match_score` | integer | yes | — | Copy of the latest successful score |
+| `latest_ai_status` | varchar(255) | yes | — | `queued`, `running`, `success`, `failed` |
+| `latest_ai_at` | timestamp | yes | — | When the latest successful screening finished |
+| `submitted_at` | timestamp | no | — | Import time |
+| `reviewed_at` | timestamp | yes | — | Set by a recruiter decision |
+| `reviewed_by` | bigint | yes | — | FK to `users.id`, `SET NULL`. Set by a recruiter decision. |
+| `notes` | text | yes | — | Recruiter notes from the decision form |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** indexes on `company_id`, `job_id`, `reviewed_by`,
+`email`, `submitted_at`, and `(company_id, status)`.
 
-- `applications_pkey` on `id`
-- Indexes on `company_id`, `candidate_id`, `job_id`, `reviewed_by`
-- `applications_company_id_status_index` on `(company_id, status)`
-- `applications_submitted_at_index` on `submitted_at`
-- FKs: `company_id` → `companies.id` (`RESTRICT`),
-  `candidate_id` → `candidates.id` (`RESTRICT`),
-  `job_id` → `job_postings.id` (`RESTRICT`),
-  `reviewed_by` → `users.id` (`SET NULL`)
-
-**Relationships**
-
-- `company()`, `candidate()`, `job()`, `reviewer()`
-- `documents()`, `aiScreenings()`, `emailMessages()`, `activityLogs()`,
-  `formSubmissions()`
+**Relationships:** `company()`, `job()`, `reviewer()`, `documents()`,
+`aiScreenings()`, `activityLogs()`.
 
 > `latest_match_score`, `latest_ai_status`, and `latest_ai_at` are a cache for
-> list views. The authoritative screening history is in `ai_screenings`.
+> list views. The screening history is in `ai_screenings`.
 >
-> There is no unique constraint on `(candidate_id, job_id)`. If duplicate
-> applications must be prevented, enforce it in the application service.
+> The database does not prevent duplicate applications. `IntakeService` skips a
+> candidate when an application for the same job already has a document with
+> the same `content_hash`.
 
 ### 3.3 Documents and AI
 
@@ -306,27 +231,29 @@ erDiagram
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `application_id` | bigint | no | — | FK to `applications.id`, `RESTRICT` |
-| `type` | varchar(255) | no | — | `resume`, `cover_letter`, `portfolio` |
-| `file_name` | varchar(255) | no | — | Original file name |
-| `file_path` | varchar(255) | no | — | Storage path |
+| `type` | varchar(255) | no | — | `resume`, `cover_letter`, `portfolio`, `sheet_row`, `other` |
+| `file_name` | varchar(255) | no | — | Upload name, sheet row label, or sheet column header |
+| `origin_name` | varchar(255) | yes | — | Entry name inside a ZIP, or the downloaded Drive file name |
+| `file_path` | varchar(255) | yes | — | Path on the intake disk. Null until a Drive link is downloaded. |
+| `source_url` | varchar(2048) | yes | — | Google Drive link the file is downloaded from |
 | `mime_type` | varchar(255) | yes | — | |
-| `size_bytes` | bigint | yes | — | File size |
+| `size_bytes` | bigint | yes | — | |
+| `content_hash` | varchar(64) | yes | — | SHA-256 of the content, used to detect duplicates |
 | `parsing_status` | varchar(255) | no | `pending` | `pending`, `success`, `failed` |
-| `parsed_text` | text | yes | — | Extracted text for AI input |
-| `error_message` | text | yes | — | Parsing failure reason |
+| `parsed_text` | text | yes | — | Extracted text for AI input and chat search |
+| `error_message` | text | yes | — | Parsing or download failure reason |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** index on `application_id`, index on `content_hash`.
+On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
+`to_tsvector('simple', parsed_text)`. The chat search uses it.
 
-- `application_documents_pkey` on `id`
-- `application_documents_application_id_index` on `application_id`
-- `application_documents_application_id_foreign` → `applications.id`
-  (`RESTRICT`)
+**Relationships:** `application()`, `aiScreenings()`.
 
-**Relationships**
-
-- `application()`, `aiScreenings()`, `formAnswerFiles()`
+> The intake disk is `config('filesystems.intake_disk')`, set by `INTAKE_DISK`
+> (`local` or `r2`). A `sheet_row` document stores the row as `Header: value`
+> lines and is parsed at import time.
 
 #### `ai_screenings`
 
@@ -337,303 +264,98 @@ erDiagram
 | `id` | bigint | no | auto | Primary key |
 | `application_id` | bigint | no | — | FK to `applications.id`, `RESTRICT` |
 | `job_id` | bigint | no | — | FK to `job_postings.id`, `RESTRICT` |
-| `form_submission_id` | bigint | yes | — | FK to `form_submissions.id`, `SET NULL` |
-| `document_id` | bigint | yes | — | Primary document, FK `SET NULL` |
-| `model_name` | varchar(255) | no | — | e.g. `qwen2.5:7b` |
-| `status` | varchar(255) | no | `queued` | `queued`, `running`, `success`, `failed` |
-| `prompt_text` | text | no | — | Prompt sent to the model |
-| `input_snapshot` | json | yes | — | Exact form answers, document refs, job snapshot |
-| `raw_response` | text | yes | — | Raw model response |
-| `parsed_response` | json | yes | — | Structured model response |
-| `match_score` | integer | yes | — | `0`–`100` |
+| `document_id` | bigint | yes | — | Primary document, FK `SET NULL`. The resume when there is one. |
+| `model_name` | varchar(255) | no | — | Model that answered |
+| `status` | varchar(255) | no | `queued` | `running`, `success`, `failed` |
+| `prompt_text` | text | no | — | User prompt sent to the model |
+| `raw_response` | text | yes | — | Raw model reply |
+| `parsed_response` | json | yes | — | Parsed reply |
+| `match_score` | integer | yes | — | `0` to `100` |
 | `recommendation` | varchar(255) | yes | — | `strong_match`, `shortlist`, `review`, `reject` |
-| `summary` | text | yes | — | Human-readable explanation |
-| `candidate_skills` | json | yes | — | All skills found by the model |
-| `matched_skills` | json | yes | — | Skills matching the job requirements |
-| `missing_skills` | json | yes | — | Required skills missing from the input |
-| `experience_years` | integer | yes | — | |
-| `education_level` | varchar(255) | yes | — | |
-| `risk_flags` | json | yes | — | Concerns detected by the model |
+| `summary_path` | varchar(255) | yes | — | Markdown reply on the `local` disk, `ai-screenings/{application_id}/{id}.md` |
+| `candidate_skills` | json | yes | — | Not written by the screening service |
+| `matched_skills` | json | yes | — | Required skills the candidate has |
+| `missing_skills` | json | yes | — | Required skills the candidate lacks |
+| `experience_years` | integer | yes | — | Not written by the screening service |
+| `education_level` | varchar(255) | yes | — | Not written by the screening service |
+| `risk_flags` | json | yes | — | Concerns the model found |
+| `input_snapshot` | json | yes | — | Not written by the screening service. The seeder fills it. |
 | `error_message` | text | yes | — | Failure reason |
 | `started_at` | timestamp | yes | — | |
 | `completed_at` | timestamp | yes | — | |
-| `duration_ms` | integer | yes | — | Processing duration |
+| `duration_ms` | integer | yes | — | |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** indexes on `application_id`, `job_id`,
+`document_id`, and `(application_id, status)`.
 
-- `ai_screenings_pkey` on `id`
-- Indexes on `application_id`, `job_id`, `form_submission_id`, `document_id`
-- `ai_screenings_application_id_status_index` on `(application_id, status)`
-- FKs: `application_id` → `applications.id` (`RESTRICT`),
-  `job_id` → `job_postings.id` (`RESTRICT`),
-  `form_submission_id` → `form_submissions.id` (`SET NULL`),
-  `document_id` → `application_documents.id` (`SET NULL`)
+**Relationships:** `application()`, `job()`, `document()`.
 
-**Relationships**
+> `CandidateScreeningService` sends the text of every parsed document, joined
+> by `Application::combinedDocumentText()`. `document_id` records only the
+> primary one.
 
-- `application()`, `job()`, `formSubmission()`, `document()`
+### 3.4 AI settings and chat
 
-> All three input combinations are supported: form only, document only, or
-> form + document. `input_snapshot` makes each run replayable even if the form,
-> answers, or documents change later.
->
-> `document_id` is the primary document. The screening service may also read all
-> documents belonging to the application.
+#### `ai_provider_settings`
 
-### 3.4 Forms
-
-#### `forms`
-
-**Model:** `App\Models\Form`
+**Model:** `App\Models\AiProviderSetting`
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `created_by` | bigint | yes | — | FK to `users.id`, `SET NULL` |
+| `provider` | varchar(255) | no | — | `openai`, `openrouter`, `claude`, `gemini` |
+| `model` | varchar(255) | no | — | Model id sent to the provider |
+| `api_key` | text | no | — | Encrypted with the application key, hidden from serialization |
+| `created_at` | timestamp | yes | — | |
+| `updated_at` | timestamp | yes | — | |
+
+**Indexes and constraints:** index on `company_id`.
+
+> A company can have several settings. `AiService` tries them in `id` order and
+> moves to the next one when a provider fails. The chat can put one setting
+> first. The provider list comes from `config/ai.php`.
+
+#### `chat_conversations`
+
+**Model:** `App\Models\ChatConversation`
+
+| Column | Type | Null | Default | Notes |
+| --- | --- | --- | --- | --- |
+| `id` | bigint | no | auto | Primary key |
+| `company_id` | bigint | no | — | FK to `companies.id`, `CASCADE` |
+| `user_id` | bigint | no | — | FK to `users.id`, `CASCADE` |
+| `job_id` | bigint | yes | — | FK to `job_postings.id`, `SET NULL`. When set, the chat only searches this job's candidates. |
 | `title` | varchar(255) | no | — | |
-| `description` | text | yes | — | |
-| `status` | varchar(255) | no | `draft` | `draft`, `published`, `closed` |
-| `version` | unsigned integer | no | `1` | Logical form version |
-| `settings` | json | yes | — | Confirmation message, limits, redirect URL, etc. |
-| `published_at` | timestamp | yes | — | |
-| `closes_at` | timestamp | yes | — | |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** index on `(user_id, updated_at)`.
 
-- `forms_pkey` on `id`
-- `forms_company_id_index` on `company_id`
-- `forms_created_by_index` on `created_by`
-- `forms_company_id_status_index` on `(company_id, status)`
-- FKs: `company_id` → `companies.id` (`RESTRICT`),
-  `created_by` → `users.id` (`SET NULL`)
+**Relationships:** `company()`, `user()`, `job()`, `messages()`.
 
-**Relationships**
+#### `chat_messages`
 
-- `company()`, `creator()`, `sections()`, `fields()`, `submissions()`,
-  `jobPostings()`
-
-#### `form_sections`
-
-**Model:** `App\Models\FormSection`
+**Model:** `App\Models\ChatMessage`
 
 | Column | Type | Null | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
-| `form_id` | bigint | no | — | FK to `forms.id`, `CASCADE` |
-| `title` | varchar(255) | no | — | |
-| `description` | text | yes | — | |
-| `sort_order` | unsigned integer | no | `0` | Display order |
+| `conversation_id` | bigint | no | — | FK to `chat_conversations.id`, `CASCADE` |
+| `role` | varchar(255) | no | — | `user`, `assistant` |
+| `content` | text | no | — | |
+| `tool_calls` | json | yes | — | Tool calls the AI made for this answer |
+| `candidate_ids` | json | yes | — | Application ids shown as cards with the answer |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
+**Indexes and constraints:** index on `(conversation_id, id)`.
 
-- `form_sections_pkey` on `id`
-- `form_sections_form_id_index` on `form_id`
-- `form_sections_form_id_sort_order_index` on `(form_id, sort_order)`
-- `form_sections_form_id_foreign` → `forms.id` (`CASCADE`)
+**Relationships:** `conversation()`.
 
-**Relationships**
-
-- `form()`, `fields()`
-
-#### `form_fields`
-
-**Model:** `App\Models\FormField`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `form_id` | bigint | no | — | FK to `forms.id`, `CASCADE` |
-| `form_section_id` | bigint | yes | — | FK to `form_sections.id`, `SET NULL` |
-| `field_key` | varchar(255) | no | — | Stable answer/export key |
-| `label` | varchar(255) | no | — | Question label |
-| `type` | varchar(255) | no | — | See field types below |
-| `help_text` | text | yes | — | |
-| `placeholder` | varchar(255) | yes | — | |
-| `is_required` | boolean | no | `false` | |
-| `validation` | json | yes | — | Min/max, regex, file constraints, etc. |
-| `conditional_logic` | json | yes | — | Visibility rules |
-| `default_value` | json | yes | — | |
-| `maps_to` | varchar(255) | yes | — | e.g. `candidate.full_name`, `candidate.email` |
-| `sort_order` | unsigned integer | no | `0` | Display order |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `form_fields_pkey` on `id`
-- `form_fields_form_id_index` on `form_id`
-- `form_fields_form_section_id_index` on `form_section_id`
-- `form_fields_form_id_field_key_unique` on `(form_id, field_key)`
-- `form_fields_form_id_sort_order_index` on `(form_id, sort_order)`
-- FKs: `form_id` → `forms.id` (`CASCADE`),
-  `form_section_id` → `form_sections.id` (`SET NULL`)
-
-**Relationships**
-
-- `form()`, `section()`, `options()`, `answers()`
-
-#### `form_field_options`
-
-**Model:** `App\Models\FormFieldOption`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `form_field_id` | bigint | no | — | FK to `form_fields.id`, `CASCADE` |
-| `label` | varchar(255) | no | — | Display label |
-| `value` | varchar(255) | no | — | Stored value |
-| `sort_order` | unsigned integer | no | `0` | Display order |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `form_field_options_pkey` on `id`
-- `form_field_options_form_field_id_index` on `form_field_id`
-- `form_field_options_form_field_id_value_unique` on `(form_field_id, value)`
-- `form_field_options_form_field_id_sort_order_index` on
-  `(form_field_id, sort_order)`
-- `form_field_options_form_field_id_foreign` → `form_fields.id` (`CASCADE`)
-
-**Relationships**
-
-- `field()`
-
-#### `form_submissions`
-
-**Model:** `App\Models\FormSubmission`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `form_id` | bigint | no | — | FK to `forms.id`, `RESTRICT` |
-| `job_posting_id` | bigint | yes | — | FK to `job_postings.id`, `SET NULL` |
-| `candidate_id` | bigint | yes | — | FK to `candidates.id`, `SET NULL` |
-| `application_id` | bigint | yes | — | FK to `applications.id`, `SET NULL` |
-| `status` | varchar(255) | no | `submitted` | `draft`, `submitted`, `processed`, `spam` |
-| `schema_snapshot` | json | yes | — | Form structure at submission time |
-| `meta` | json | yes | — | IP address, user agent, referrer, UTM data |
-| `submitted_at` | timestamp | yes | — | |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `form_submissions_pkey` on `id`
-- Indexes on `form_id`, `job_posting_id`, `candidate_id`, `application_id`
-- `form_submissions_form_id_status_index` on `(form_id, status)`
-- `form_submissions_submitted_at_index` on `submitted_at`
-- FKs: `form_id` → `forms.id` (`RESTRICT`),
-  `job_posting_id` → `job_postings.id` (`SET NULL`),
-  `candidate_id` → `candidates.id` (`SET NULL`),
-  `application_id` → `applications.id` (`SET NULL`)
-
-**Relationships**
-
-- `form()`, `jobPosting()`, `candidate()`, `application()`, `answers()`,
-  `aiScreenings()`
-
-> `form_id` is `RESTRICT`, so a form with submissions cannot be deleted. This
-> protects submitted responses for audit.
-
-#### `form_answers`
-
-**Model:** `App\Models\FormAnswer`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `form_submission_id` | bigint | no | — | FK to `form_submissions.id`, `CASCADE` |
-| `form_field_id` | bigint | no | — | FK to `form_fields.id`, `RESTRICT` |
-| `value` | json | yes | — | Scalar or array depending on field type |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `form_answers_pkey` on `id`
-- Indexes on `form_submission_id`, `form_field_id`
-- `form_answers_form_submission_id_form_field_id_unique` on
-  `(form_submission_id, form_field_id)`
-- FKs: `form_submission_id` → `form_submissions.id` (`CASCADE`),
-  `form_field_id` → `form_fields.id` (`RESTRICT`)
-
-**Relationships**
-
-- `submission()`, `field()`, `files()`
-
-> One answer row per field per submission. Store multi-select answers as a JSON
-> array; store single-value answers as a JSON scalar.
-
-#### `form_answer_files`
-
-**Model:** `App\Models\FormAnswerFile`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `form_answer_id` | bigint | no | — | FK to `form_answers.id`, `CASCADE` |
-| `application_document_id` | bigint | yes | — | FK to `application_documents.id`, `SET NULL` |
-| `file_name` | varchar(255) | no | — | |
-| `file_path` | varchar(255) | no | — | |
-| `mime_type` | varchar(255) | yes | — | |
-| `size_bytes` | bigint | yes | — | |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `form_answer_files_pkey` on `id`
-- Indexes on `form_answer_id`, `application_document_id`
-- FKs: `form_answer_id` → `form_answers.id` (`CASCADE`),
-  `application_document_id` → `application_documents.id` (`SET NULL`)
-
-**Relationships**
-
-- `answer()`, `applicationDocument()`
-
-> File metadata is stored here so uploads can exist before an application is
-> created. Once the application document exists, link it through
-> `application_document_id`.
-
-### 3.5 Ingestion and audit
-
-#### `email_messages`
-
-**Model:** `App\Models\EmailMessage`
-
-| Column | Type | Null | Default | Notes |
-| --- | --- | --- | --- | --- |
-| `id` | bigint | no | auto | Primary key |
-| `message_id` | varchar(255) | no | — | Unique Gmail message ID |
-| `from_email` | varchar(255) | no | — | |
-| `subject` | varchar(255) | no | — | |
-| `has_attachment` | boolean | no | `false` | |
-| `status` | varchar(255) | no | `received` | `received`, `processed`, `ignored`, `failed` |
-| `candidate_id` | bigint | yes | — | FK to `candidates.id`, `SET NULL` |
-| `application_id` | bigint | yes | — | FK to `applications.id`, `SET NULL` |
-| `received_at` | timestamp | no | — | |
-| `created_at` | timestamp | yes | — | |
-| `updated_at` | timestamp | yes | — | |
-
-**Indexes / constraints**
-
-- `email_messages_pkey` on `id`
-- `email_messages_message_id_unique` on `message_id`
-- Indexes on `candidate_id`, `application_id`, `received_at`
-- FKs: `candidate_id` → `candidates.id` (`SET NULL`),
-  `application_id` → `applications.id` (`SET NULL`)
-
-**Relationships**
-
-- `candidate()`, `application()`
+### 3.5 Audit and settings
 
 #### `activity_logs`
 
@@ -644,25 +366,19 @@ erDiagram
 | `id` | bigint | no | auto | Primary key |
 | `user_id` | bigint | yes | — | FK to `users.id`, `SET NULL` |
 | `application_id` | bigint | yes | — | FK to `applications.id`, `SET NULL` |
-| `candidate_id` | bigint | yes | — | FK to `candidates.id`, `SET NULL` |
-| `action` | varchar(255) | no | — | `created`, `updated`, `ai_started`, `status_changed` |
+| `action` | varchar(255) | no | — | `created`, `status_changed` |
 | `description` | text | yes | — | |
-| `meta` | json | yes | — | |
+| `meta` | json | yes | — | `{origin}` for `created`, `{from, to}` for `status_changed` |
 | `created_at` | timestamp | no | `CURRENT_TIMESTAMP` | Append-only |
 
-**Indexes / constraints**
+**Indexes and constraints:** indexes on `user_id` and `application_id`.
 
-- `activity_logs_pkey` on `id`
-- Indexes on `user_id`, `application_id`, `candidate_id`
-- FKs: `user_id` → `users.id` (`SET NULL`),
-  `application_id` → `applications.id` (`SET NULL`),
-  `candidate_id` → `candidates.id` (`SET NULL`)
+**Relationships:** `user()`, `application()`.
 
-**Relationships**
-
-- `user()`, `application()`, `candidate()`
-
-> There is no `updated_at` column. The model sets `UPDATED_AT = null`.
+> Two places write rows. `IntakeService` writes `created` for each imported
+> application. `Application::recordDecision()` writes `status_changed` when a
+> decision changes the status. There is no `updated_at` column, and the model
+> sets `UPDATED_AT = null`.
 
 #### `settings`
 
@@ -676,18 +392,12 @@ erDiagram
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
-**Indexes / constraints**
-
-- `settings_pkey` on `id`
-- `settings_key_unique` on `key`
-
-> Settings are global. If per-company settings are needed, add a nullable
-> `company_id` and a unique constraint on `(company_id, key)`.
+> The table is global and no application code uses it. AI configuration is in
+> `ai_provider_settings`.
 
 ### 3.6 Framework tables
 
-These are created by Laravel's default migrations and support the framework
-runtime.
+Laravel's default migrations create these tables.
 
 | Table | Key columns | Purpose |
 | --- | --- | --- |
@@ -701,184 +411,218 @@ runtime.
 
 > `sessions.user_id` is indexed but has no foreign key constraint. This matches
 > Laravel's default session migration.
->
-> The queue table is `queue_jobs`, not `jobs`. `config/queue.php` and
-> `.env.example` use `DB_QUEUE_TABLE=queue_jobs`.
 
 ## 4. Status and type values
 
-These are application-enforced string values, not database enums.
+Application code enforces these string values. They are not database enums.
 
 | Table.column | Allowed values |
 | --- | --- |
 | `companies.plan` | `free`, `pro`, `enterprise` |
 | `users.role` | `admin`, `hr`, `interviewer`, `viewer` |
 | `job_postings.status` | `draft`, `open`, `closed` |
-| `candidates.source` | `form`, `gmail`, `manual`, `import` |
-| `applications.source` | `form`, `gmail`, `manual` |
-| `applications.status` | `received`, `queued`, `parsing`, `analyzing`, `scored`, `failed`, `shortlisted`, `rejected`, `interview`, `hired`, `archived` |
-| `application_documents.type` | `resume`, `cover_letter`, `portfolio` |
+| `applications.source` | `pdf`, `sheet`. The column default is `manual`. |
+| `applications.status` | `received`, `parsing`, `queued`, `analyzing`, `scored`, `failed`, `shortlisted`, `interview`, `hired`, `rejected`, `archived` |
+| `applications.latest_ai_status` | `queued`, `running`, `success`, `failed` |
+| `application_documents.type` | `resume`, `cover_letter`, `portfolio`, `sheet_row`, `other` |
 | `application_documents.parsing_status` | `pending`, `success`, `failed` |
-| `ai_screenings.status` | `queued`, `running`, `success`, `failed` |
+| `ai_screenings.status` | `running`, `success`, `failed`. The column default is `queued`. |
 | `ai_screenings.recommendation` | `strong_match`, `shortlist`, `review`, `reject` |
-| `forms.status` | `draft`, `published`, `closed` |
-| `form_submissions.status` | `draft`, `submitted`, `processed`, `spam` |
-| `email_messages.status` | `received`, `processed`, `ignored`, `failed` |
-| `activity_logs.action` | `created`, `updated`, `ai_started`, `status_changed` |
-| `form_fields.type` | `short_text`, `paragraph`, `multiple_choice`, `checkboxes`, `dropdown`, `file_upload`, `date`, `time`, `email`, `number`, `url`, `phone`, `linear_scale` |
+| `ai_provider_settings.provider` | `openai`, `openrouter`, `claude`, `gemini` |
+| `chat_messages.role` | `user`, `assistant` |
+| `activity_logs.action` | `created`, `status_changed` |
 
-## 5. Delete behavior
+No code sets `archived`.
 
-| Relationship | On delete | Why |
+## 5. Application status lifecycle
+
+Three owners change `applications.status`. Intake owns the status until the
+documents are parsed. AI screening owns it while a screening runs. After that,
+only a recruiter decision changes it.
+
+```mermaid
+stateDiagram-v2
+    [*] --> parsing: import with a pending document
+    [*] --> queued: import with only parsed documents
+    failed --> parsing: download retried
+    parsing --> queued: at least one document parsed
+    parsing --> failed: no document parsed
+
+    received --> analyzing: screening started
+    queued --> analyzing: screening started
+    failed --> analyzing: screening started
+    scored --> analyzing: screening started again
+    analyzing --> scored: AI reply parsed
+    analyzing --> failed: all 3 tries failed
+
+    scored --> Decided: recruiter decision
+    queued --> Decided: recruiter decision
+    received --> Decided: recruiter decision
+    failed --> Decided: recruiter decision
+    Decided --> Decided: recruiter changes the decision
+
+    state Decided {
+        shortlisted
+        interview
+        hired
+        rejected
+    }
+```
+
+### Intake
+
+Intake statuses are `received`, `parsing`, `queued`, and `failed`
+(`Application::INTAKE_STATUSES`).
+
+- `IntakeService` creates an application as `parsing` when a document still
+  needs a download or a parse. It creates the application as `queued` when every
+  document already has text, for example a sheet row without Drive links.
+- `received` is the column default. Intake does not write it.
+- `ParseApplicationDocument` and `DownloadLinkedDocument` call
+  `Application::refreshIntakeStatus()` when they finish. That method sets
+  `parsing` while any document is `pending`, `queued` when at least one document
+  is `success`, and `failed` otherwise.
+- `refreshIntakeStatus()` changes nothing when the current status is not an
+  intake status. A screened or decided application keeps its status.
+- Importing the same sheet again queues another download for links that failed.
+  That moves a `failed` application back to `parsing`.
+
+### Screening
+
+- `ScreeningController` sets the application to `analyzing` with
+  `latest_ai_status = queued`, then dispatches `ScreenApplication`.
+- Without a selection, it picks applications in `received`, `queued`, or `failed`
+  (`Application::SCREENABLE_STATUSES`). With a selection, it also accepts
+  `scored` (`Application::SELECTABLE_STATUSES`). Both cases need at least one
+  document with `parsing_status = success`.
+- `CandidateScreeningService` sets `scored` when the reply parses.
+  `ScreenApplication` tries 3 times and then sets `failed`. When the company has
+  no AI provider, it sets `failed` without a retry.
+
+### Recruiter decision
+
+- A recruiter can decide from `received`, `queued`, `failed`, `scored`,
+  `shortlisted`, `interview`, `hired`, or `rejected`
+  (`Application::DECIDABLE_STATUSES`). The new status is `shortlisted`,
+  `interview`, `hired`, or `rejected` (`Application::DECISIONS`).
+- `Application::recordDecision()` refuses while the status is `parsing` or
+  `analyzing`, and the page shows an error.
+- A decision sets `status`, `reviewed_at`, `reviewed_by`, and `notes`. When the
+  status changes, it writes an `activity_logs` row with action `status_changed`
+  and meta `{"from": "<old status>", "to": "<new status>"}`.
+- Saving the same decision again updates `reviewed_at`, `reviewed_by`, and
+  `notes`, and writes no log row.
+- A decided application is not in `SCREENABLE_STATUSES`,
+  `SELECTABLE_STATUSES`, or `INTAKE_STATUSES`. Bulk screening and intake skip it.
+
+## 6. Delete behavior
+
+| Relationship | On delete | Effect |
 | --- | --- | --- |
-| `users.company_id` → `companies` | `RESTRICT` | A company with users cannot be deleted |
-| `job_postings.company_id` → `companies` | `RESTRICT` | A company with jobs cannot be deleted |
-| `candidates.company_id` → `companies` | `RESTRICT` | A company with candidates cannot be deleted |
-| `applications.company_id` → `companies` | `RESTRICT` | A company with applications cannot be deleted |
-| `forms.company_id` → `companies` | `RESTRICT` | A company with forms cannot be deleted |
-| `applications.candidate_id` → `candidates` | `RESTRICT` | Preserve applications |
-| `applications.job_id` → `job_postings` | `RESTRICT` | Preserve applications |
-| `applications.reviewed_by` → `users` | `SET NULL` | Keep application if reviewer is deleted |
-| `application_documents.application_id` → `applications` | `RESTRICT` | Preserve documents |
-| `ai_screenings.application_id` → `applications` | `RESTRICT` | Preserve screening history |
-| `ai_screenings.job_id` → `job_postings` | `RESTRICT` | Preserve screening history |
-| `ai_screenings.form_submission_id` → `form_submissions` | `SET NULL` | Keep screening if submission is removed |
-| `ai_screenings.document_id` → `application_documents` | `SET NULL` | Keep screening if document is removed |
-| `forms.created_by` → `users` | `SET NULL` | Keep form if creator is deleted |
-| `form_sections.form_id` → `forms` | `CASCADE` | Sections belong to a form |
-| `form_fields.form_id` → `forms` | `CASCADE` | Fields belong to a form |
-| `form_fields.form_section_id` → `form_sections` | `SET NULL` | Keep fields if a section is removed |
-| `form_field_options.form_field_id` → `form_fields` | `CASCADE` | Options belong to a field |
-| `form_submissions.form_id` → `forms` | `RESTRICT` | Preserve submitted responses |
-| `form_submissions.job_posting_id` → `job_postings` | `SET NULL` | Keep response if job is removed |
-| `form_submissions.candidate_id` → `candidates` | `SET NULL` | Keep response if candidate is removed |
-| `form_submissions.application_id` → `applications` | `SET NULL` | Keep response if application is removed |
-| `form_answers.form_submission_id` → `form_submissions` | `CASCADE` | Answers belong to a submission |
-| `form_answers.form_field_id` → `form_fields` | `RESTRICT` | Preserve answers when a field is removed |
-| `form_answer_files.form_answer_id` → `form_answers` | `CASCADE` | Files belong to an answer |
-| `form_answer_files.application_document_id` → `application_documents` | `SET NULL` | Keep upload record if document is removed |
-| `job_postings.form_id` → `forms` | `SET NULL` | Keep job if form is removed |
-| `email_messages.candidate_id` → `candidates` | `SET NULL` | Keep message history |
-| `email_messages.application_id` → `applications` | `SET NULL` | Keep message history |
-| `activity_logs.user_id` → `users` | `SET NULL` | Keep audit history |
-| `activity_logs.application_id` → `applications` | `SET NULL` | Keep audit history |
-| `activity_logs.candidate_id` → `candidates` | `SET NULL` | Keep audit history |
+| `users.company_id` to `companies` | `RESTRICT` | A company with users cannot be deleted |
+| `job_postings.company_id` to `companies` | `RESTRICT` | A company with jobs cannot be deleted |
+| `applications.company_id` to `companies` | `RESTRICT` | A company with applications cannot be deleted |
+| `ai_provider_settings.company_id` to `companies` | `RESTRICT` | A company with AI settings cannot be deleted |
+| `chat_conversations.company_id` to `companies` | `CASCADE` | Conversations go with the company |
+| `chat_conversations.user_id` to `users` | `CASCADE` | Conversations go with the user |
+| `chat_conversations.job_id` to `job_postings` | `SET NULL` | The conversation stays and searches all jobs |
+| `chat_messages.conversation_id` to `chat_conversations` | `CASCADE` | Messages go with the conversation |
+| `applications.job_id` to `job_postings` | `RESTRICT` | A job with applications cannot be deleted |
+| `applications.reviewed_by` to `users` | `SET NULL` | The application stays if the reviewer is deleted |
+| `application_documents.application_id` to `applications` | `RESTRICT` | Preserve documents |
+| `ai_screenings.application_id` to `applications` | `RESTRICT` | Preserve screening history |
+| `ai_screenings.job_id` to `job_postings` | `RESTRICT` | Preserve screening history |
+| `ai_screenings.document_id` to `application_documents` | `SET NULL` | The screening stays if the document is removed |
+| `activity_logs.user_id` to `users` | `SET NULL` | Keep audit history |
+| `activity_logs.application_id` to `applications` | `SET NULL` | Keep audit history |
 
-## 6. Model map
+## 7. Model map
 
 | Model | Table | Main relationships |
 | --- | --- | --- |
-| `Company` | `companies` | users, job postings, candidates, applications, forms |
-| `User` | `users` | company, reviewed applications, activity logs, created forms |
-| `JobPosting` | `job_postings` | company, form, applications, form submissions, AI screenings |
-| `Candidate` | `candidates` | company, applications, form submissions, email messages, activity logs |
-| `Application` | `applications` | company, candidate, job, reviewer, documents, AI screenings, form submissions, email messages, activity logs |
-| `ApplicationDocument` | `application_documents` | application, AI screenings, form answer files |
-| `AiScreening` | `ai_screenings` | application, job, form submission, document |
-| `Form` | `forms` | company, creator, sections, fields, submissions, job postings |
-| `FormSection` | `form_sections` | form, fields |
-| `FormField` | `form_fields` | form, section, options, answers |
-| `FormFieldOption` | `form_field_options` | field |
-| `FormSubmission` | `form_submissions` | form, job posting, candidate, application, answers, AI screenings |
-| `FormAnswer` | `form_answers` | submission, field, files |
-| `FormAnswerFile` | `form_answer_files` | answer, application document |
-| `EmailMessage` | `email_messages` | candidate, application |
-| `ActivityLog` | `activity_logs` | user, application, candidate |
+| `Company` | `companies` | users, job postings, applications, AI provider settings |
+| `User` | `users` | company, reviewed applications, activity logs |
+| `JobPosting` | `job_postings` | company, applications, AI screenings |
+| `Application` | `applications` | company, job, reviewer, documents, AI screenings, activity logs |
+| `ApplicationDocument` | `application_documents` | application, AI screenings |
+| `AiScreening` | `ai_screenings` | application, job, document |
+| `AiProviderSetting` | `ai_provider_settings` | company |
+| `ChatConversation` | `chat_conversations` | company, user, job, messages |
+| `ChatMessage` | `chat_messages` | conversation |
+| `ActivityLog` | `activity_logs` | user, application |
 | `Setting` | `settings` | — |
 
-## 7. Data flows
-
-### 7.1 Form and document application
+## 8. Data flows
 
 ```text
-HR creates job posting
-  └── attaches form through job_postings.form_id
+Recruiter imports candidates for a job posting
+  ├── PDF or ZIP upload: one application per PDF, document type resume
+  └── CSV upload: one application per row
+        ├── sheet_row document with the row text, already parsed
+        └── one document per Google Drive link, file_path null, source_url set
 
-Candidate submits form
-  ├── form_submissions
-  ├── form_answers
-  └── form_answer_files
+Queued jobs
+  ├── DownloadLinkedDocument: Drive link to PDF on the intake disk
+  ├── ParseApplicationDocument: PDF to parsed_text
+  └── Application::refreshIntakeStatus()
 
-Application service
-  ├── maps answers through form_fields.maps_to
-  ├── creates or updates candidates
-  ├── creates applications
-  └── links form_submissions.application_id
+Recruiter starts AI screening
+  ├── ScreeningController: status analyzing, dispatch ScreenApplication
+  └── CandidateScreeningService
+        ├── writes ai_screenings (prompt, reply, score, recommendation, skills)
+        ├── stores the reply as Markdown at summary_path
+        └── updates applications.status and latest_match_score, latest_ai_status, latest_ai_at
 
-Document pipeline
-  ├── copies uploads into application_documents
-  ├── sets parsing_status
-  └── stores parsed_text
+Recruiter records a decision
+  └── Application::recordDecision()
+        ├── applications.status, reviewed_at, reviewed_by, notes
+        └── activity_logs status_changed {from, to}
 
-AI screening pipeline
-  ├── reads job requirements, form answers, and parsed documents
-  ├── writes ai_screenings
-  │     ├── input_snapshot (form answers + document refs + job snapshot)
-  │     ├── match_score and recommendation
-  │     ├── matched_skills and missing_skills
-  │     └── raw_response and parsed_response
-  └── updates applications.latest_match_score / latest_ai_status / latest_ai_at
-
-HR review
-  ├── applications.reviewed_by / reviewed_at
-  ├── applications.status
-  └── activity_logs
+Recruiter asks the AI chat
+  ├── chat_conversations, optionally scoped to one job_id
+  └── chat_messages with tool_calls and candidate_ids
 ```
 
-### 7.2 Form-only and document-only screening
+## 9. Operational notes
 
-| Input | `ai_screenings.form_submission_id` | `ai_screenings.document_id` |
-| --- | --- | --- |
-| Form only | set | null |
-| Document only | null | set |
-| Form + document | set | set |
-
-### 7.3 Email ingestion
-
-`email_messages` stores the Gmail message ID, sender, subject, attachment flag,
-and processing status. Once processed, it can be linked to the candidate and
-application it produced. Uploaded attachments become `application_documents`.
-
-## 8. Operational notes
-
-- **Company scoping:** enforce it in services, repositories, and policies.
-  The schema does not use PostgreSQL row-level security. Child tables such as
-  `application_documents`, `ai_screenings`, `form_submissions`, `form_answers`,
-  `form_answer_files`, `email_messages`, and `activity_logs` do not carry
-  `company_id`; scope them through their parent records.
-- **JSON columns:** PostgreSQL `json` is used. If you need indexed JSON queries,
-  consider migrating selected columns to `jsonb` later.
-- **Denormalized AI fields:** `applications.latest_*` is a cache for list views;
+- **Company scoping:** policies and queries enforce it. Child tables such as
+  `application_documents`, `ai_screenings`, `chat_messages`, and `activity_logs`
+  do not carry `company_id`. Scope them through their parent records.
+- **JSON columns:** the migrations use `json`. If you need indexed JSON
+  queries on PostgreSQL, migrate the selected columns to `jsonb`.
+- **Denormalized AI fields:** `applications.latest_*` is a cache for list views.
   `ai_screenings` is the source of truth.
-- **Audit snapshots:** `form_submissions.schema_snapshot` and
-  `ai_screenings.input_snapshot` preserve the structure and input used at the
-  time of submission/screening.
-- **Duplicate applications:** no unique constraint prevents the same candidate
-  from applying to the same job twice. Enforce it in the application service if
-  required.
-- **Duplicate candidates:** `candidates.email` is indexed but not unique.
-  Deduplicate by normalized email within a company in application code.
-- **Global settings:** `settings` has no `company_id`. Add one if settings must
-  be tenant-specific.
-- **Queue naming:** the queue table is `queue_jobs`; recruitment vacancies are
+- **Queue naming:** the queue table is `queue_jobs`, and recruitment vacancies are
   `job_postings`. Do not create a domain table named `jobs`.
-- **File storage:** `file_path` values are storage-relative paths. The actual
-  disk is controlled by `config/filesystems.php`.
-- **Indexes:** foreign keys used in common lookups are indexed. Add indexes for
-  new query patterns as they appear.
+- **File storage:** `file_path` values are relative to the intake disk.
+  `summary_path` values are relative to the `local` disk.
+- **API keys:** `ai_provider_settings.api_key` is encrypted with `APP_KEY`.
+  Changing `APP_KEY` makes the stored keys unreadable.
 
-## 9. Migrations and seeding
+## 10. Migrations and seeding
 
 ### Migration order
 
-| Migration | Creates / changes |
+| Migration | Creates or changes |
 | --- | --- |
 | `0001_01_01_000000_create_users_table.php` | `users`, `password_reset_tokens`, `sessions` |
 | `0001_01_01_000001_create_cache_table.php` | `cache`, `cache_locks` |
 | `0001_01_01_000002_create_jobs_table.php` | `queue_jobs`, `job_batches`, `failed_jobs` |
-| `2026_11_03_000001_create_hiring_schema.php` | companies, users columns, job postings, candidates, applications, documents, AI screenings, email messages, activity logs, settings |
-| `2026_11_03_000002_create_form_schema.php` | forms, sections, fields, options, submissions, answers, files; adds `job_postings.form_id` |
-| `2026_11_03_000003_add_form_inputs_to_ai_screenings.php` | adds `ai_screenings.form_submission_id` and `ai_screenings.input_snapshot` |
+| `2026_11_03_000001_create_hiring_schema.php` | `companies`, users columns, `job_postings`, `candidates`, `applications`, `application_documents`, `ai_screenings`, `email_messages`, `activity_logs`, `settings` |
+| `2026_11_03_000002_create_form_schema.php` | forms tables and `job_postings.form_id` |
+| `2026_11_03_000003_add_form_inputs_to_ai_screenings.php` | `ai_screenings.form_submission_id`, `ai_screenings.input_snapshot` |
+| `2026_11_04_163511_make_company_id_nullable_on_users_table.php` | `users.company_id` nullable |
+| `2026_11_05_040644_add_public_token_to_forms_table.php` | `forms.public_token` |
+| `2026_11_16_023044_drop_form_feature.php` | drops the forms tables, `job_postings.form_id`, and `ai_screenings.form_submission_id` |
+| `2026_11_16_040344_move_candidate_fields_to_applications.php` | copies candidate details to `applications`, drops `candidates`, `email_messages`, `applications.candidate_id`, and `activity_logs.candidate_id` |
+| `2026_11_16_040830_replace_summary_with_summary_path_on_ai_screenings.php` | moves `ai_screenings.summary` to Markdown files and adds `summary_path` |
+| `2026_11_16_055437_add_intake_columns_to_application_documents_table.php` | `application_documents.content_hash`, `origin_name` |
+| `2026_11_16_060439_create_ai_provider_settings_table.php` | `ai_provider_settings`, one per company |
+| `2026_11_16_082315_create_chat_conversations_table.php` | `chat_conversations` |
+| `2026_11_16_082316_create_chat_messages_table.php` | `chat_messages`, and the PostgreSQL full-text index on `parsed_text` |
+| `2026_11_16_084246_rename_filters_to_tool_calls_on_chat_messages_table.php` | `chat_messages.filters` renamed to `tool_calls` |
+| `2026_11_17_033117_add_source_url_to_application_documents_table.php` | `application_documents.source_url`, nullable `file_path` |
+| `2026_11_17_034646_allow_multiple_ai_provider_settings_per_company.php` | drops the unique `company_id` on `ai_provider_settings` |
 
 ### Local setup
 
@@ -892,26 +636,19 @@ For a clean development database:
 php artisan migrate:fresh --seed
 ```
 
-`DatabaseSeeder` creates a demo company, admin user, job posting, candidate,
-application, parsed document, form with sections/fields/options, form
-submission with answers, uploaded file, and an AI screening with an input
-snapshot.
+`DatabaseSeeder` creates `Demo Company`, an `admin` user `test@example.com` with
+the password `password`, two open job postings, and one application with a parsed
+document and a successful AI screening. It creates no AI provider setting.
 
-## 10. Known limitations and future work
+## 11. Known limitations
 
-- Status/type values are not enforced by database constraints. Add PHP enums or
-  validation rules if stronger guarantees are needed.
-- Skills are stored as JSON. If HR needs filtering, reporting, or matching by
-  skill, normalize them into a queryable table such as `candidate_skills` or
-  `application_skills`.
-- `ai_screenings.document_id` tracks one primary document. Multiple-document
-  runs are represented through `input_snapshot` and the application's document
-  collection. Add an explicit pivot table if per-run document membership must be
-  queryable.
-- Forms can be edited after publication. `version` is informational; there is no
-  full field-history table. The submission snapshot protects submitted answers.
-- There is no built-in form response editing or resubmission workflow. Use
-  multiple `form_submissions` rows and link the relevant one to the application.
-- `settings` is global, not per-company.
-- There are no soft deletes. Deletion is protected by `RESTRICT` where audit
-  history matters, but hard deletes still exist for child records.
+- The database does not enforce status and type values. Add PHP enums or
+  check constraints if stronger guarantees are needed.
+- Skills are stored as JSON. Filtering or reporting by skill needs a normalized
+  table such as `application_skills`.
+- `ai_screenings.document_id` records one document. The documents sent in a run
+  are not stored per run.
+- `settings` is global and unused.
+- There are no soft deletes. `RESTRICT` protects audit history.
+  `JobPostingController::destroy` refuses to delete a job posting that has
+  applications and tells the user to close it instead.
