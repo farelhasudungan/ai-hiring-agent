@@ -38,13 +38,14 @@ class CandidateChatService
     /**
      * Yields events in order: `tool` per tool call, `candidates` once, many
      * `chunk`, then `done`. The assistant message is stored only after the
-     * whole answer arrived.
+     * whole answer arrived. The preferred setting is tried first; the other
+     * configured providers take over when it fails.
      *
      * @return Generator<int, array{event: string, data: array<string, mixed>}>
      *
      * @throws AiProviderException
      */
-    public function respond(ChatConversation $conversation, ChatMessage $question): Generator
+    public function respond(ChatConversation $conversation, ChatMessage $question, ?int $preferredSettingId = null): Generator
     {
         $company = $conversation->company;
         $history = $conversation->messages()
@@ -71,7 +72,11 @@ class CandidateChatService
         $directAnswer = null;
 
         for ($step = 0; $step < self::MAX_STEPS; $step++) {
-            $response = $this->ai->chat($company, $system, $turns, $this->tools->definitions(), self::STEP_MAX_TOKENS);
+            $response = $this->ai->chat($company, $system, $turns, $this->tools->definitions(), self::STEP_MAX_TOKENS, $preferredSettingId);
+
+            if ($event = $this->fallbackEvent($preferredSettingId)) {
+                yield $event;
+            }
 
             if (! $response->wantsTools()) {
                 $directAnswer = $response->text;
@@ -105,16 +110,27 @@ class CandidateChatService
         $answer = '';
 
         // A direct reply is already complete, so it is replayed in pieces instead of asking again.
-        $chunks = $directAnswer !== null && $gathered === []
+        $replayed = $directAnswer !== null && $gathered === [];
+        $streamChecked = $replayed;
+        $chunks = $replayed
             ? mb_str_split($directAnswer, 24)
             : $this->ai->stream(
                 $company,
                 $this->prompts->answerSystemPrompt(),
                 $this->prompts->answerUserPrompt($question->content, $history, $gathered),
                 self::ANSWER_MAX_TOKENS,
+                $preferredSettingId,
             );
 
         foreach ($chunks as $chunk) {
+            if (! $streamChecked) {
+                $streamChecked = true;
+
+                if ($event = $this->fallbackEvent($preferredSettingId)) {
+                    yield $event;
+                }
+            }
+
             $answer .= $chunk;
 
             yield ['event' => 'chunk', 'data' => ['text' => $chunk]];
@@ -129,6 +145,29 @@ class CandidateChatService
         $conversation->touch();
 
         yield ['event' => 'done', 'data' => []];
+    }
+
+    /**
+     * Builds the `fallback` event when the last AI call was answered by a
+     * different provider than the one asked first, and makes that provider the
+     * preferred one for the rest of the answer.
+     *
+     * @return array{event: string, data: array<string, mixed>}|null
+     */
+    private function fallbackEvent(?int &$preferredSettingId): ?array
+    {
+        $fallback = $this->ai->lastFallback();
+
+        if ($fallback === null) {
+            return null;
+        }
+
+        $preferredSettingId = $fallback['to']->id;
+
+        return ['event' => 'fallback', 'data' => [
+            'setting_id' => $fallback['to']->id,
+            'message' => "{$fallback['from']->label()} failed, so {$fallback['to']->label()} answered instead.",
+        ]];
     }
 
     /**

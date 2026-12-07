@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Rule;
 
 class StoreChatMessageRequest extends FormRequest
 {
@@ -24,6 +25,7 @@ class StoreChatMessageRequest extends FormRequest
     {
         return [
             'message' => ['required', 'string', 'max:'.self::MAX_LENGTH],
+            'ai_setting_id' => ['nullable', 'integer', Rule::exists('ai_provider_settings', 'id')->where('company_id', $this->user()?->company_id)],
         ];
     }
 }

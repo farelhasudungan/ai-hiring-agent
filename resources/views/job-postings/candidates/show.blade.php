@@ -20,7 +20,7 @@
                 <div class="flex min-w-0 flex-col gap-3">
                     <h1 class="text-3xl leading-tight font-medium tracking-tight wrap-anywhere sm:text-4xl">{{ $name }}</h1>
                     <div class="flex flex-wrap items-center gap-3">
-                        <span class="rounded-full bg-canvas px-3 py-1.5 text-xs capitalize">{{ $application->status }}</span>
+                        <x-application-status :status="$application->status" />
                         @if ($screening?->recommendation)
                             <span class="rounded-full px-3 py-1.5 text-xs font-medium {{ $recommendationStyles[$screening->recommendation] ?? 'bg-canvas' }}">{{ str_replace('_', ' ', $screening->recommendation) }}</span>
                         @endif
@@ -54,9 +54,12 @@
             @if ($application->documents->isNotEmpty())
                 <ul class="flex flex-wrap gap-2">
                     @foreach ($application->documents as $document)
-                        <li class="rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere">{{ $document->origin_name ?? $document->file_name }} · {{ $document->parsing_status }}</li>
+                        <li class="rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere" @if ($document->error_message) title="{{ $document->error_message }}" @endif>{{ str_replace('_', ' ', $document->type) }} · {{ $document->origin_name ?? $document->file_name }} · {{ $document->parsing_status }}</li>
                     @endforeach
                 </ul>
+                @foreach ($application->documents->where('parsing_status', 'failed')->whereNotNull('error_message') as $document)
+                    <p role="alert" class="text-sm text-red-800 wrap-anywhere">{{ $document->origin_name ?? $document->file_name }}: {{ $document->error_message }}</p>
+                @endforeach
             @endif
         </section>
 
@@ -98,6 +101,58 @@
         @else
             <p role="alert" class="rounded-2xl border border-red-700 p-6 text-sm text-red-800">The last AI screening failed: {{ $screening->error_message ?? 'unknown error' }}</p>
         @endif
+
+        @can('update', $jobPosting)
+            @php
+                $canDecide = in_array($application->status, \App\Models\Application::DECIDABLE_STATUSES, true);
+                $currentDecision = old('decision', $application->status);
+                $decisionStyles = [
+                    'shortlisted' => 'has-checked:border-green-800 has-checked:bg-green-50 has-checked:text-green-800',
+                    'interview' => 'has-checked:border-amber-800 has-checked:bg-amber-50 has-checked:text-amber-800',
+                    'hired' => 'has-checked:border-green-800 has-checked:bg-green-50 has-checked:text-green-800',
+                    'rejected' => 'has-checked:border-red-800 has-checked:bg-red-50 has-checked:text-red-800',
+                ];
+            @endphp
+            <section class="flex flex-col gap-6 rounded-2xl border border-line/60 bg-paper p-6 sm:p-8" aria-labelledby="decision-heading">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+                    <h2 id="decision-heading" class="text-lg font-medium">Recruiter decision</h2>
+                    @if ($application->reviewed_at)
+                        <p class="text-xs text-muted">Decided by {{ $application->reviewer?->name ?? 'a former user' }} · {{ $application->reviewed_at->format('d M Y H:i') }}</p>
+                    @endif
+                </div>
+
+                @unless ($canDecide)
+                    <p class="text-sm text-muted">You can record a decision once parsing or AI screening finishes.</p>
+                @endunless
+
+                <form action="{{ route('job-postings.candidates.decision', [$jobPosting, $application]) }}" method="POST" class="flex flex-col gap-6">
+                    @csrf
+                    @method('PATCH')
+                    <fieldset @disabled(! $canDecide) class="flex flex-col gap-3">
+                        <legend class="mb-3 text-sm font-medium">Decision</legend>
+                        <div class="flex flex-wrap gap-2">
+                            @foreach (\App\Models\Application::DECISIONS as $value => $label)
+                                <label class="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50 has-disabled:cursor-not-allowed has-disabled:opacity-50 has-[:focus-visible]:outline-2 {{ $decisionStyles[$value] }}">
+                                    <input type="radio" name="decision" value="{{ $value }}" @checked($currentDecision === $value) required class="sr-only">
+                                    {{ $label }}
+                                </label>
+                            @endforeach
+                        </div>
+                        @error('decision')<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@enderror
+                    </fieldset>
+
+                    <div class="flex flex-col gap-2">
+                        <label for="decision-notes" class="flex items-center gap-2 text-sm font-medium">Notes <span class="text-xs font-normal text-muted">Optional</span></label>
+                        <textarea id="decision-notes" name="notes" rows="3" maxlength="2000" @disabled(! $canDecide) class="w-full rounded-xl border bg-paper px-5 py-3 text-base placeholder:text-muted/70 disabled:opacity-50 {{ $errors->has('notes') ? 'border-red-700' : 'border-line' }}">{{ old('notes', $application->notes) }}</textarea>
+                        @error('notes')<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@enderror
+                    </div>
+
+                    <div>
+                        <button type="submit" @disabled(! $canDecide) class="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-medium text-white transition hover:bg-brand/90 disabled:cursor-not-allowed disabled:opacity-50">Save decision</button>
+                    </div>
+                </form>
+            </section>
+        @endcan
 
         @if ($screening?->summaryMarkdown())
             <details class="rounded-2xl border border-line/60 bg-paper p-6">

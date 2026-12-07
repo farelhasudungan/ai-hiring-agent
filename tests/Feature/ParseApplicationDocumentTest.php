@@ -48,3 +48,14 @@ test('a missing stored file marks the document as failed', function () {
 
     expect($document->fresh()->parsing_status)->toBe('failed');
 });
+
+test('a crashed parse fails the document so the application does not stay parsing', function () {
+    $document = ApplicationDocument::factory()->create();
+    $document->application->update(['status' => 'parsing']);
+    ApplicationDocument::factory()->for($document->application)->sheetRow()->create();
+
+    (new ParseApplicationDocument($document))->failed(new Error('Allowed memory size exhausted'));
+
+    expect($document->fresh()->parsing_status)->toBe('failed')
+        ->and($document->application->fresh()->status)->toBe('queued');
+});

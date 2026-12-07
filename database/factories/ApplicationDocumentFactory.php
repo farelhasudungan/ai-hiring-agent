@@ -30,4 +30,34 @@ class ApplicationDocumentFactory extends Factory
             'error_message' => null,
         ];
     }
+
+    /**
+     * A sheet row whose text is available without parsing.
+     */
+    public function sheetRow(string $text = "Name: Jane Doe\nEmail: jane@example.com"): static
+    {
+        return $this->state([
+            'type' => 'sheet_row',
+            'file_name' => 'candidates.csv row 2',
+            'file_path' => 'applications/row.txt',
+            'mime_type' => 'text/plain',
+            'size_bytes' => strlen($text),
+            'parsing_status' => 'success',
+            'parsed_text' => $text,
+        ]);
+    }
+
+    /**
+     * A document that still has to be downloaded from Google Drive.
+     */
+    public function linked(string $fileId = '1AbCdEfGhIjKlMnOpQrStUv'): static
+    {
+        return $this->state([
+            'file_name' => 'CV',
+            'file_path' => null,
+            'source_url' => "https://drive.google.com/file/d/{$fileId}/view",
+            'mime_type' => null,
+            'size_bytes' => null,
+        ]);
+    }
 }

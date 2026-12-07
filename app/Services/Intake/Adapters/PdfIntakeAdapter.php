@@ -4,6 +4,7 @@ namespace App\Services\Intake\Adapters;
 
 use App\Services\Intake\Contracts\IntakeAdapter;
 use App\Services\Intake\Data\IntakeBatch;
+use App\Services\Intake\Data\NormalizedCandidate;
 use App\Services\Intake\Data\NormalizedCandidateDocument;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -23,7 +24,7 @@ class PdfIntakeAdapter implements IntakeAdapter
      */
     public function collect(array $inputs, int $companyId): IntakeBatch
     {
-        $documents = [];
+        $candidates = [];
         $rejected = [];
         $totalBytes = 0;
 
@@ -41,7 +42,7 @@ class PdfIntakeAdapter implements IntakeAdapter
                     continue;
                 }
 
-                if (! $this->looksLikePdf($content) || strlen($content) > self::MAX_PDF_BYTES) {
+                if (! self::looksLikePdf($content) || strlen($content) > self::MAX_PDF_BYTES) {
                     $rejected[] = "{$name}: not a valid PDF or too large";
 
                     continue;
@@ -49,19 +50,25 @@ class PdfIntakeAdapter implements IntakeAdapter
 
                 $path = "applications/{$companyId}/".Str::uuid().'.pdf';
                 Storage::disk(config('filesystems.intake_disk'))->put($path, $content);
+                $hash = hash('sha256', $content);
 
-                $documents[] = new NormalizedCandidateDocument(
-                    fileName: $name,
-                    originName: $originName,
-                    storedPath: $path,
-                    mimeType: 'application/pdf',
-                    sizeBytes: strlen($content),
-                    contentHash: hash('sha256', $content),
+                $candidates[] = new NormalizedCandidate(
+                    source: 'pdf',
+                    label: "PDF {$name}",
+                    dedupHash: $hash,
+                    documents: [new NormalizedCandidateDocument(
+                        fileName: $name,
+                        originName: $originName,
+                        storedPath: $path,
+                        mimeType: 'application/pdf',
+                        sizeBytes: strlen($content),
+                        contentHash: $hash,
+                    )],
                 );
             }
         }
 
-        return new IntakeBatch($documents, $rejected);
+        return new IntakeBatch($candidates, $rejected);
     }
 
     private function isZip(UploadedFile $file): bool
@@ -69,7 +76,7 @@ class PdfIntakeAdapter implements IntakeAdapter
         return strtolower($file->getClientOriginalExtension()) === 'zip';
     }
 
-    private function looksLikePdf(string $content): bool
+    public static function looksLikePdf(string $content): bool
     {
         return str_starts_with(ltrim(substr($content, 0, 1024)), '%PDF-');
     }

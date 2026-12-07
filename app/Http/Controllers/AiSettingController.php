@@ -23,8 +23,13 @@ class AiSettingController extends Controller
     {
         Gate::authorize('view', AiProviderSetting::class);
 
+        $settings = $request->user()->company->aiProviderSettings()->get();
+        $editing = $settings->firstWhere('id', $request->integer('edit') ?: (int) old('setting'));
+
         return view('settings.ai', [
-            'setting' => $request->user()->company->aiProviderSetting,
+            'settings' => $settings,
+            'editing' => $editing,
+            'isAdding' => $editing === null && ($request->boolean('add') || old('provider') !== null),
             'providers' => $providers->providers(),
         ]);
     }
@@ -37,6 +42,7 @@ class AiSettingController extends Controller
                 $request->validated('provider'),
                 $request->validated('model'),
                 $request->validated('api_key'),
+                $request->existingSetting(),
             );
         } catch (DomainException $exception) {
             throw ValidationException::withMessages(['api_key' => $exception->getMessage()]);
@@ -45,9 +51,19 @@ class AiSettingController extends Controller
         return redirect()->route('settings.ai.edit')->with('status', 'AI settings saved.');
     }
 
+    public function destroy(Request $request, AiProviderSetting $setting): RedirectResponse
+    {
+        Gate::authorize('update', AiProviderSetting::class);
+        abort_unless($setting->company_id === $request->user()->company_id, 404);
+
+        $setting->delete();
+
+        return redirect()->route('settings.ai.edit')->with('status', 'AI provider removed.');
+    }
+
     public function test(UpdateAiSettingRequest $request, AiProviderSettingService $settings): RedirectResponse
     {
-        $apiKey = $request->validated('api_key') ?: $request->user()->company->aiProviderSetting?->api_key;
+        $apiKey = $request->validated('api_key') ?: $request->existingSetting()?->api_key;
 
         if ($apiKey === null) {
             throw ValidationException::withMessages(['api_key' => 'An API key is required.']);
@@ -75,8 +91,7 @@ class AiSettingController extends Controller
      */
     public function models(ListAiModelsRequest $request, AiProviderSettingService $settings, AiProviderManager $providers): JsonResponse
     {
-        $stored = $request->user()->company->aiProviderSetting;
-        $apiKey = $request->validated('api_key') ?: $stored?->api_key;
+        $apiKey = $request->validated('api_key') ?: $request->existingSetting()?->api_key;
 
         if ($apiKey === null && $providers->modelsRequireKey($request->validated('provider'))) {
             throw ValidationException::withMessages(['api_key' => 'Enter an API key to load models.']);

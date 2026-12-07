@@ -78,7 +78,7 @@ class SearchCandidatesTool implements ChatTool
             'missing_skills' => $screening?->missing_skills ?? [],
             'risk_flags' => $screening?->risk_flags ?? [],
             'screened' => $screening !== null,
-            'resume_excerpt' => mb_substr((string) $application->documents->first()?->parsed_text, 0, self::EXCERPT_CHARACTERS),
+            'resume_excerpt' => mb_substr((string) ($application->documents->firstWhere('type', 'resume') ?? $application->documents->first())?->parsed_text, 0, self::EXCERPT_CHARACTERS),
         ];
     }
 }

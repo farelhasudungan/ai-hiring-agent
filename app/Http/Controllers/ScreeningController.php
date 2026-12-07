@@ -17,7 +17,7 @@ class ScreeningController extends Controller
      */
     public function store(StoreScreeningRequest $request, JobPosting $jobPosting): RedirectResponse
     {
-        if ($request->user()->company->aiProviderSetting === null) {
+        if (! $request->user()->company->aiProviderSettings()->exists()) {
             return redirect()->route('job-postings.show', $jobPosting)
                 ->withErrors(['screening' => 'Set up an AI provider in AI settings before running a screening.']);
         }

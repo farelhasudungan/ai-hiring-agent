@@ -24,6 +24,7 @@ class StoreChatConversationRequest extends FormRequest
     {
         return [
             'message' => ['nullable', 'string', 'max:'.StoreChatMessageRequest::MAX_LENGTH],
+            'ai_setting_id' => ['nullable', 'integer', Rule::exists('ai_provider_settings', 'id')->where('company_id', $this->user()?->company_id)],
             'job_id' => ['nullable', 'integer', Rule::exists('job_postings', 'id')->where('company_id', $this->user()?->company_id)],
         ];
     }

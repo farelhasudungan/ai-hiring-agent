@@ -1,60 +1,86 @@
 Dev VPS setup and GitHub Actions CI/CD: [deployment guide](docs/dev-vps.md).
 
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Roku, an AI hiring agent
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Roku is a Laravel application for recruiters. You import candidates for a job
+posting, let an AI score them against the job requirements, and record the
+hiring decision yourself. The AI recommends. Only a recruiter shortlists,
+interviews, hires, or rejects.
 
-## About Laravel
+## Features
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+- Sign up, create a company, and manage job postings with required skills,
+  optional skills, and minimum experience.
+- Import candidates from PDF files, ZIP files of PDFs, or a CSV export of a
+  Google Sheet. Google Drive file links in the sheet are downloaded in the
+  background. Duplicate documents are skipped.
+- Parse PDFs to text in a queued job.
+- Run AI screening for selected candidates or for every waiting candidate. Each
+  screening stores a 0 to 100 score, a recommendation, matched and missing
+  skills, risk flags, and a Markdown summary.
+- Configure Claude, OpenAI, Gemini, or OpenRouter per company at
+  `/settings/ai`. When one provider fails, the next configured provider answers.
+- Ask the AI chat (**Find candidates**) about candidates. The AI searches, counts, and reads candidates
+  through tools and shows the matching candidates as cards.
+- Record a decision (Shortlisted, Interview, Hired, or Rejected) with notes on
+  the candidate detail page. Each status change is written to `activity_logs`.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+## Stack
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+- PHP 8.3 or later, Laravel 13
+- Blade, Tailwind CSS 4, Vite 8
+- SQLite for local development and tests. PostgreSQL 16 on the dev VPS.
+- Database queue (`QUEUE_CONNECTION=database`, table `queue_jobs`)
+- `smalot/pdfparser` for PDF text. Local disk or Cloudflare R2 for uploads.
+- Pest 5 for tests, Pint for formatting
 
-## Learning Laravel
+## Local setup
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.
+You need PHP 8.3 or later with the SQLite extension, Composer, and Node.js with npm.
 
-In addition, [Laracasts](https://laracasts.com) contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+1. Install dependencies, create `.env`, generate the app key, run the
+   migrations, and build the frontend:
 
-You can also watch bite-sized lessons with real-world projects on [Laravel Learn](https://laravel.com/learn), where you will be guided through building a Laravel application from scratch while learning PHP fundamentals.
+	```bash
+	composer run setup
+	```
 
-## Agentic Development
+2. Optional: seed a demo company with the user `test@example.com` and the
+   password `password`:
 
-Laravel's predictable structure and conventions make it ideal for AI coding agents like Claude Code, Cursor, and GitHub Copilot. Install [Laravel Boost](https://laravel.com/docs/ai) to supercharge your AI workflow:
+	```bash
+	php artisan db:seed
+	```
+
+3. Start the web server, the queue listener, the log viewer, and Vite:
+
+	```bash
+	composer run dev
+	```
+
+4. Open `http://localhost:8000`, log in, and add an AI provider and API key under
+   **AI settings** before you run a screening or use the chat.
+
+PDF parsing, Drive downloads, and AI screening run as queued jobs.
+`composer run dev` starts a queue listener. If you start the server another way,
+also run `php artisan queue:work`. Without a worker, imported candidates stay in
+`parsing` and screenings stay in `analyzing`.
+
+To store uploaded documents in Cloudflare R2, set `INTAKE_DISK=r2` and the
+`R2_*` variables in `.env`.
+
+## Tests
 
 ```bash
-composer require laravel/boost --dev
-
-php artisan boost:install
+php artisan test --compact
 ```
 
-Boost provides your agent 15+ tools and skills that help agents build Laravel applications while following best practices.
+`composer run test` clears the config cache first and then runs the same suite.
+Tests use in-memory SQLite and the `sync` queue, so they need no worker.
 
-## Contributing
+## Documentation
 
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
+- [Architecture](docs/architecture.md): layers, folder structure, and the candidate workflow
+- [Database schema](docs/database-schema.md): tables, status lifecycle, and migrations
+- [Progress](docs/task.md): done and missing features, in Indonesian
+- [Dev VPS deployment](docs/dev-vps.md): server setup and CI/CD

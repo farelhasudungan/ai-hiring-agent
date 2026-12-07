@@ -74,7 +74,7 @@
                                 @if ($application->latest_match_score !== null)
                                     <span class="rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-800">{{ $application->latest_match_score }}/100</span>
                                 @endif
-                                <span class="rounded-full bg-canvas px-3 py-1.5 text-xs capitalize">{{ $application->status }}</span>
+                                <x-application-status :status="$application->status" />
                             </li>
                         @endforeach
                     </ul>
@@ -104,20 +104,50 @@
         @endcan
     </div>
     @can('update', $jobPosting)
-        <dialog id="upload-candidates" aria-labelledby="upload-candidates-heading" @if ($errors->has('files') || $errors->has('files.*') || session('intake_rejected')) data-open-on-load @endif
-            class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        @php($pdfIntakeFailed = $errors->has('files') || $errors->has('files.*') || (session('intake_rejected') && session('intake_source') === 'pdf'))
+        @php($sheetIntakeFailed = $errors->has('sheet') || (session('intake_rejected') && session('intake_source') === 'sheet'))
+
+        <dialog id="upload-candidates" aria-labelledby="upload-candidates-heading" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
             <div class="flex flex-col gap-5 p-6 sm:p-8">
                 <div class="flex items-start justify-between gap-4">
                     <div class="flex flex-col gap-1.5">
                         <h2 id="upload-candidates-heading" class="text-lg font-medium">Upload candidates</h2>
+                        <p class="text-sm text-muted">Choose where the candidates come from.</p>
+                    </div>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
+                </div>
+                <div class="flex flex-col gap-3">
+                    <button type="button" data-open-dialog="upload-pdf" data-close-dialog aria-haspopup="dialog" class="flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left transition hover:bg-zinc-50">
+                        <svg class="mt-0.5 size-6 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="flex flex-col gap-1">
+                            <span class="text-sm font-medium">PDF files</span>
+                            <span class="text-sm text-muted">Upload CVs as PDFs or a ZIP of PDFs. Each PDF becomes one candidate.</span>
+                        </span>
+                    </button>
+                    <button type="button" data-open-dialog="upload-sheet" data-close-dialog aria-haspopup="dialog" class="flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left transition hover:bg-zinc-50">
+                        <svg class="mt-0.5 size-6 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Zm0 4h16M4 15h16M10 4v16" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="flex flex-col gap-1">
+                            <span class="text-sm font-medium">Sheet (CSV)</span>
+                            <span class="text-sm text-muted">Import a CSV where each row is one candidate, with optional Google Drive links to their files.</span>
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </dialog>
+
+        <dialog id="upload-pdf" aria-labelledby="upload-pdf-heading" @if ($pdfIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+            <div class="flex flex-col gap-5 p-6 sm:p-8">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <h2 id="upload-pdf-heading" class="text-lg font-medium">Upload PDF files</h2>
                         <p class="text-sm text-muted">Upload one PDF, several PDFs, or a ZIP of PDFs. Each PDF becomes one candidate for this job. Duplicates are skipped automatically.</p>
                     </div>
                     <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
                 </div>
 
-                @if (session('intake_rejected'))
+                @if (session('intake_rejected') && session('intake_source') === 'pdf')
                     <div role="alert" class="rounded-xl border border-red-700/40 px-5 py-4 text-sm text-red-800">
-                        <p class="font-medium">{{ count(session('intake_rejected')) }} file(s) could not be imported:</p>
+                        <p class="font-medium">{{ count(session('intake_rejected')) }} item(s) could not be imported:</p>
                         <ul class="mt-2 list-disc pl-5">@foreach (session('intake_rejected') as $reason)<li class="wrap-anywhere">{{ $reason }}</li>@endforeach</ul>
                     </div>
                 @endif
@@ -134,8 +164,44 @@
                     @foreach ($errors->get('files') as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach
                     @foreach ($errors->get('files.*') as $messages)@foreach ($messages as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach @endforeach
                     <div class="flex justify-end gap-3">
-                        <button type="button" data-close-dialog class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm">Cancel</button>
+                        <button type="button" data-open-dialog="upload-candidates" data-close-dialog class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm">Back</button>
                         <x-primary-button>Upload candidates</x-primary-button>
+                    </div>
+                </form>
+            </div>
+        </dialog>
+
+        <dialog id="upload-sheet" aria-labelledby="upload-sheet-heading" @if ($sheetIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+            <div class="flex flex-col gap-5 p-6 sm:p-8">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <h2 id="upload-sheet-heading" class="text-lg font-medium">Import from a sheet</h2>
+                        <p class="text-sm text-muted">Upload a CSV export where each row is one candidate. Columns can be anything. Google Drive links in a row (CV, cover letter, portfolio) are downloaded as that candidate's documents, so the files must be PDFs shared as "Anyone with the link".</p>
+                        <a href="{{ asset('examples/candidates-example.csv') }}" download class="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4">Download example sheet</a>
+                    </div>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
+                </div>
+
+                @if (session('intake_rejected') && session('intake_source') === 'sheet')
+                    <div role="alert" class="rounded-xl border border-red-700/40 px-5 py-4 text-sm text-red-800">
+                        <p class="font-medium">{{ count(session('intake_rejected')) }} item(s) could not be imported:</p>
+                        <ul class="mt-2 list-disc pl-5">@foreach (session('intake_rejected') as $reason)<li class="wrap-anywhere">{{ $reason }}</li>@endforeach</ul>
+                    </div>
+                @endif
+
+                <form action="{{ route('job-postings.intake.sheet', $jobPosting) }}" method="POST" enctype="multipart/form-data" class="flex flex-col gap-4">
+                    @csrf
+                    <label for="intake-sheet" data-dropzone @class(['flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition hover:bg-zinc-50 has-[:focus-visible]:outline-2', 'border-red-700' => $errors->has('sheet'), 'border-line' => ! $errors->has('sheet')])>
+                        <svg class="size-8 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="text-sm font-medium">Drag and drop a CSV file here, or click to browse</span>
+                        <span class="text-xs text-muted">One file, up to 5 MB and 500 candidates</span>
+                        <span data-dropzone-summary class="text-xs text-muted wrap-anywhere" aria-live="polite"></span>
+                        <input id="intake-sheet" type="file" name="sheet" accept=".csv,text/csv" required class="sr-only">
+                    </label>
+                    @foreach ($errors->get('sheet') as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach
+                    <div class="flex justify-end gap-3">
+                        <button type="button" data-open-dialog="upload-candidates" data-close-dialog class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm">Back</button>
+                        <x-primary-button>Import sheet</x-primary-button>
                     </div>
                 </form>
             </div>

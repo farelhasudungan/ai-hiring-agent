@@ -13,23 +13,28 @@ class AiProviderSettingService
     public function __construct(private AiProviderManager $providers) {}
 
     /**
-     * Saves the company's provider choice. A null API key keeps the stored one.
+     * Adds a provider to the company, or updates `$existing`. A null API key
+     * keeps the stored one.
      *
      * @throws DomainException when no API key exists yet.
      */
-    public function save(Company $company, string $provider, string $model, ?string $apiKey): AiProviderSetting
+    public function save(Company $company, string $provider, string $model, ?string $apiKey, ?AiProviderSetting $existing = null): AiProviderSetting
     {
-        $apiKey = $apiKey ?: $company->aiProviderSetting?->api_key;
+        $apiKey = $apiKey ?: $existing?->api_key;
 
         if ($apiKey === null) {
             throw new DomainException('An API key is required.');
         }
 
-        return $company->aiProviderSetting()->updateOrCreate([], [
-            'provider' => $provider,
-            'model' => $model,
-            'api_key' => $apiKey,
-        ]);
+        $attributes = ['provider' => $provider, 'model' => $model, 'api_key' => $apiKey];
+
+        if ($existing === null) {
+            return $company->aiProviderSettings()->create($attributes);
+        }
+
+        $existing->update($attributes);
+
+        return $existing;
     }
 
     /**

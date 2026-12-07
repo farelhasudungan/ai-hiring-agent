@@ -3,7 +3,6 @@
 namespace App\Services\Chat;
 
 use App\Models\Application;
-use App\Models\ApplicationDocument;
 use App\Models\Company;
 use App\Services\Chat\Data\CandidateSearchFilters;
 use Illuminate\Database\Eloquent\Builder;
@@ -88,9 +87,7 @@ class CandidateRetriever
      */
     private function termHits(Application $application, array $terms): int
     {
-        /** @var ApplicationDocument|null $document */
-        $document = $application->documents->first();
-        $text = mb_strtolower((string) $document?->parsed_text);
+        $text = mb_strtolower($application->documents->pluck('parsed_text')->implode("\n"));
 
         return count(array_filter($terms, fn (string $term): bool => str_contains($text, mb_strtolower($term))));
     }

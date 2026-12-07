@@ -7,7 +7,6 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable(['name', 'slug', 'plan'])]
 class Company extends Model
@@ -40,10 +39,12 @@ class Company extends Model
     }
 
     /**
-     * @return HasOne<AiProviderSetting, $this>
+     * The company's AI providers in the order they are tried as fallbacks.
+     *
+     * @return HasMany<AiProviderSetting, $this>
      */
-    public function aiProviderSetting(): HasOne
+    public function aiProviderSettings(): HasMany
     {
-        return $this->hasOne(AiProviderSetting::class);
+        return $this->hasMany(AiProviderSetting::class)->orderBy('id');
     }
 }

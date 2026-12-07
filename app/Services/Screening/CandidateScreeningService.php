@@ -21,7 +21,8 @@ class CandidateScreeningService
     ) {}
 
     /**
-     * Sends the job requirements and the resume to the company's AI and stores
+     * Sends the job requirements and every parsed candidate document (resume,
+     * cover letter, sheet data, ...) to the company's AI and stores
      * the outcome. The raw AI reply is always kept as Markdown, even when it
      * cannot be parsed.
      *
@@ -31,24 +32,28 @@ class CandidateScreeningService
      */
     public function screen(Application $application): AiScreening
     {
-        $document = $application->documents()
+        $application->load(['documents' => fn ($documents) => $documents
             ->where('parsing_status', 'success')
             ->whereNotNull('parsed_text')
-            ->latest('id')
-            ->first();
+            ->latest('id')]);
+
+        $document = $application->documents->firstWhere('type', 'resume') ?? $application->documents->first();
 
         if (! $document instanceof ApplicationDocument) {
             throw new RuntimeException('The application has no parsed resume text.');
         }
 
         $startedAt = now();
-        $userPrompt = $this->prompts->userPrompt($application, $document->parsed_text);
+        $userPrompt = $this->prompts->userPrompt(
+            $application,
+            $application->combinedDocumentText(ScreeningPromptBuilder::MAX_RESUME_CHARACTERS),
+        );
 
         $screening = AiScreening::create([
             'application_id' => $application->id,
             'job_id' => $application->job_id,
             'document_id' => $document->id,
-            'model_name' => $application->company->aiProviderSetting?->model ?? 'unconfigured',
+            'model_name' => $application->company->aiProviderSettings()->first()?->model ?? 'unconfigured',
             'status' => 'running',
             'prompt_text' => $userPrompt,
             'started_at' => $startedAt,

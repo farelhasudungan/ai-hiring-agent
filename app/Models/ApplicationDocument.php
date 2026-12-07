@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'file_name',
     'origin_name',
     'file_path',
+    'source_url',
     'mime_type',
     'size_bytes',
     'content_hash',

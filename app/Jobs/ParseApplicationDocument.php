@@ -8,6 +8,7 @@ use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Storage;
 use RuntimeException;
+use Throwable;
 
 class ParseApplicationDocument implements ShouldQueue
 {
@@ -17,10 +18,12 @@ class ParseApplicationDocument implements ShouldQueue
 
     public function handle(PdfTextExtractor $extractor): void
     {
-        $this->document->application->update(['status' => 'parsing']);
+        $this->document->application->refreshIntakeStatus();
 
         try {
-            $content = Storage::disk(config('filesystems.intake_disk'))->get($this->document->file_path);
+            $content = $this->document->file_path === null
+                ? null
+                : Storage::disk(config('filesystems.intake_disk'))->get($this->document->file_path);
 
             if ($content === null) {
                 throw new RuntimeException('Stored file is missing.');
@@ -33,13 +36,26 @@ class ParseApplicationDocument implements ShouldQueue
                 'parsed_text' => $text,
                 'error_message' => null,
             ]);
-            $this->document->application->update(['status' => 'queued']);
         } catch (RuntimeException $exception) {
             $this->document->update([
                 'parsing_status' => 'failed',
                 'error_message' => $exception->getMessage(),
             ]);
-            $this->document->application->update(['status' => 'failed']);
         }
+
+        $this->document->application->refreshIntakeStatus();
+    }
+
+    /**
+     * A crash or timeout must not leave the document pending, because that
+     * would keep the whole application waiting in the parsing status.
+     */
+    public function failed(?Throwable $exception): void
+    {
+        $this->document->update([
+            'parsing_status' => 'failed',
+            'error_message' => 'The document could not be processed.',
+        ]);
+        $this->document->application->refreshIntakeStatus();
     }
 }
