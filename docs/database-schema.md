@@ -273,11 +273,11 @@ On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
 | `match_score` | integer | yes | — | `0` to `100` |
 | `recommendation` | varchar(255) | yes | — | `strong_match`, `shortlist`, `review`, `reject` |
 | `summary_path` | varchar(255) | yes | — | Markdown reply on the `local` disk, `ai-screenings/{application_id}/{id}.md` |
-| `candidate_skills` | json | yes | — | Not written by the screening service |
+| `candidate_skills` | json | yes | — | Every skill the model found in the documents |
 | `matched_skills` | json | yes | — | Required skills the candidate has |
 | `missing_skills` | json | yes | — | Required skills the candidate lacks |
-| `experience_years` | integer | yes | — | Not written by the screening service |
-| `education_level` | varchar(255) | yes | — | Not written by the screening service |
+| `experience_years` | integer | yes | — | Total years of experience, `0` to `60`, from the model |
+| `education_level` | varchar(255) | yes | — | Highest completed: `high_school`, `diploma`, `bachelor`, `master`, `doctorate` |
 | `risk_flags` | json | yes | — | Concerns the model found |
 | `input_snapshot` | json | yes | — | Not written by the screening service. The seeder fills it. |
 | `error_message` | text | yes | — | Failure reason |
