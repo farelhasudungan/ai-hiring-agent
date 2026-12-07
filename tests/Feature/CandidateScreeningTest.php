@@ -8,6 +8,8 @@ use App\Models\ApplicationDocument;
 use App\Models\Company;
 use App\Models\JobPosting;
 use App\Models\User;
+use App\Services\Chat\CandidateRetriever;
+use App\Services\Chat\Data\CandidateSearchFilters;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -337,4 +339,41 @@ test('a long document does not push the other documents out of the prompt', func
 
     expect(mb_strlen($text))->toBeLessThanOrEqual(1_000)
         ->and($text)->toContain('Short cover letter ends here.');
+});
+
+test('a screening stores the candidate profile so the chat can filter on experience', function () {
+    $application = parsedApplication();
+    aiReply(validReply([
+        'experience_years' => 6,
+        'education_level' => 'bachelor',
+        'candidate_skills' => ['PHP', 'Laravel', 'Docker'],
+    ]));
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    $screening = $application->aiScreenings()->sole();
+
+    expect($screening->experience_years)->toBe(6)
+        ->and($screening->education_level)->toBe('bachelor')
+        ->and($screening->candidate_skills)->toBe(['PHP', 'Laravel', 'Docker']);
+
+    $retriever = app(CandidateRetriever::class);
+
+    expect($retriever->query($application->company, new CandidateSearchFilters(minExperienceYears: 5))->pluck('id')->all())->toBe([$application->id])
+        ->and($retriever->query($application->company, new CandidateSearchFilters(minExperienceYears: 7))->exists())->toBeFalse();
+});
+
+test('the prompt asks the AI for the candidate profile fields', function () {
+    $application = parsedApplication();
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    Http::assertSent(function (Request $request) {
+        $prompt = collect($request['messages'])->pluck('content')->implode("\n");
+
+        return str_contains($prompt, '"experience_years"')
+            && str_contains($prompt, '"education_level"')
+            && str_contains($prompt, '"candidate_skills"');
+    });
 });
