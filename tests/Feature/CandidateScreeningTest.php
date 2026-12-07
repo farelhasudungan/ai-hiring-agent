@@ -132,7 +132,12 @@ test('missing optional fields do not fail a screening', function () {
 
     app()->call([new ScreenApplication($application), 'handle']);
 
-    expect($application->aiScreenings()->sole()->status)->toBe('success');
+    $screening = $application->aiScreenings()->sole();
+
+    expect($screening->status)->toBe('success')
+        ->and($screening->experience_years)->toBeNull()
+        ->and($screening->education_level)->toBeNull()
+        ->and($screening->candidate_skills)->toBe([]);
 });
 
 test('an invalid reply fails the screening but keeps the raw markdown', function (string $reply) {
@@ -377,3 +382,24 @@ test('the prompt asks the AI for the candidate profile fields', function () {
             && str_contains($prompt, '"candidate_skills"');
     });
 });
+
+test('untrusted profile fields from the AI are normalised or dropped', function (array $profile, ?int $experienceYears, ?string $educationLevel) {
+    $application = parsedApplication();
+    aiReply(validReply($profile));
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    $screening = $application->aiScreenings()->sole();
+
+    expect($screening->status)->toBe('success')
+        ->and($screening->experience_years)->toBe($experienceYears)
+        ->and($screening->education_level)->toBe($educationLevel);
+})->with([
+    'numeric string years' => [['experience_years' => '4'], 4, null],
+    'fractional years are floored' => [['experience_years' => 5.9], 5, null],
+    'negative years' => [['experience_years' => -1], null, null],
+    'years above 60' => [['experience_years' => 99], null, null],
+    'words instead of years' => [['experience_years' => 'many'], null, null],
+    'education with case and spaces' => [['education_level' => 'Bachelor '], null, 'bachelor'],
+    'unknown education level' => [['education_level' => 'PhD'], null, null],
+]);

@@ -88,6 +88,9 @@ class CandidateScreeningService
             'matched_skills' => $result->matchedSkills,
             'missing_skills' => $result->missingSkills,
             'risk_flags' => $result->riskFlags,
+            'candidate_skills' => $result->candidateSkills,
+            'experience_years' => $result->experienceYears,
+            'education_level' => $result->educationLevel,
             'completed_at' => now(),
             'duration_ms' => (int) $startedAt->diffInMilliseconds(now()),
         ]);

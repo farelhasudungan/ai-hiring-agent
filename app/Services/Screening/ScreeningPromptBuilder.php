@@ -24,9 +24,12 @@ Reply with exactly one JSON object and nothing else, using this shape:
   "gaps": [string],
   "matched_skills": [string],
   "missing_skills": [string],
-  "risk_flags": [string]
+  "risk_flags": [string],
+  "candidate_skills": [string] (every skill found in the documents, at most 30),
+  "experience_years": integer|null (total years of professional experience),
+  "education_level": "high_school" | "diploma" | "bachelor" | "master" | "doctorate" | null (highest completed)
 }
-Use null for candidate details that are not in the resume.
+Use null for candidate details, experience_years and education_level that are not in the resume. Do not guess them.
 PROMPT;
     }
 

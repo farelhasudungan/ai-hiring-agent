@@ -10,7 +10,7 @@
     - link Google Drive di sheet diunduh oleh queue job `DownloadLinkedDocument`
     - deteksi duplikat dengan hash isi dokumen
 4. Parsing PDF ke teks lewat queue job `ParseApplicationDocument`.
-5. AI screening dan scoring: dijalankan manual oleh recruiter, hasil berupa skor 0-100, rekomendasi, skill yang cocok dan yang kurang, serta ringkasan Markdown.
+5. AI screening dan scoring: dijalankan manual oleh recruiter, hasil berupa skor 0-100, rekomendasi, skill yang cocok dan yang kurang, semua skill kandidat, lama pengalaman, pendidikan terakhir, serta ringkasan Markdown.
 6. Pengaturan AI per company: Claude, OpenAI, Gemini, dan OpenRouter, dengan fallback ke provider berikutnya bila satu gagal.
 7. Chat AI untuk mencari kandidat, memakai tool calling (`search_candidates`, `count_candidates`, `get_candidate_detail`).
 8. Halaman detail kandidat: dokumen, teks hasil parsing, dan hasil AI.
