@@ -56,6 +56,26 @@ class Application extends Model
     public const INTAKE_STATUSES = ['received', 'parsing', 'queued', 'failed'];
 
     /**
+     * Decisions a recruiter can record, keyed by the status they set, with their labels.
+     *
+     * @var array<string, string>
+     */
+    public const DECISIONS = [
+        'shortlisted' => 'Shortlisted',
+        'interview' => 'Interview',
+        'hired' => 'Hired',
+        'rejected' => 'Rejected',
+    ];
+
+    /**
+     * Statuses a recruiter can decide from: every status not owned by a
+     * running intake or screening job.
+     *
+     * @var list<string>
+     */
+    public const DECIDABLE_STATUSES = ['received', 'queued', 'failed', 'scored', 'shortlisted', 'interview', 'hired', 'rejected'];
+
+    /**
      * Order in which documents are presented to the AI, and their section titles.
      *
      * @var array<string, string>
@@ -154,6 +174,48 @@ class Application extends Model
         });
 
         $this->refresh();
+    }
+
+    /**
+     * Record the recruiter's hiring decision and log the status change.
+     *
+     * Returns false without changing anything while intake or AI screening
+     * still owns the status. Recording the same decision again only updates
+     * the notes and writes no log.
+     */
+    public function recordDecision(string $decision, User $reviewer, ?string $notes): bool
+    {
+        $recorded = DB::transaction(function () use ($decision, $reviewer, $notes): bool {
+            $application = self::query()->lockForUpdate()->findOrFail($this->id);
+
+            if (! in_array($application->status, self::DECIDABLE_STATUSES, true)) {
+                return false;
+            }
+
+            $previousStatus = $application->status;
+
+            $application->update([
+                'status' => $decision,
+                'reviewed_at' => now(),
+                'reviewed_by' => $reviewer->id,
+                'notes' => $notes,
+            ]);
+
+            if ($previousStatus !== $decision) {
+                $application->activityLogs()->create([
+                    'user_id' => $reviewer->id,
+                    'action' => 'status_changed',
+                    'description' => "Status changed from {$previousStatus} to {$decision}.",
+                    'meta' => ['from' => $previousStatus, 'to' => $decision],
+                ]);
+            }
+
+            return true;
+        });
+
+        $this->refresh();
+
+        return $recorded;
     }
 
     /**

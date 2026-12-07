@@ -74,7 +74,7 @@
                                 @if ($application->latest_match_score !== null)
                                     <span class="rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-800">{{ $application->latest_match_score }}/100</span>
                                 @endif
-                                <span class="rounded-full bg-canvas px-3 py-1.5 text-xs capitalize">{{ $application->status }}</span>
+                                <x-application-status :status="$application->status" />
                             </li>
                         @endforeach
                     </ul>
