@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\UpdateCandidateDecisionRequest;
 use App\Models\Application;
+use App\Models\ApplicationDocument;
 use App\Models\JobPosting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class CandidateController extends Controller
 {
@@ -25,6 +28,22 @@ class CandidateController extends Controller
             'application' => $application,
             'screening' => $screening,
         ]);
+    }
+
+    /**
+     * Streams a stored candidate document inline so the browser can preview it.
+     */
+    public function document(JobPosting $jobPosting, Application $application, ApplicationDocument $document): StreamedResponse
+    {
+        Gate::authorize('view', $jobPosting);
+
+        abort_if($document->file_path === null, 404);
+
+        return Storage::disk(config('filesystems.intake_disk'))->response(
+            $document->file_path,
+            $document->origin_name ?? $document->file_name,
+            ['Content-Type' => $document->mime_type, 'X-Content-Type-Options' => 'nosniff'],
+        );
     }
 
     /**

@@ -54,7 +54,14 @@
             @if ($application->documents->isNotEmpty())
                 <ul class="flex flex-wrap gap-2">
                     @foreach ($application->documents as $document)
-                        <li class="rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere" @if ($document->error_message) title="{{ $document->error_message }}" @endif>{{ str_replace('_', ' ', $document->type) }} · {{ $document->origin_name ?? $document->file_name }} · {{ $document->parsing_status }}</li>
+                        <li>
+                            @php $badgeText = str_replace('_', ' ', $document->type).' · '.($document->origin_name ?? $document->file_name).' · '.$document->parsing_status; @endphp
+                            @if ($document->file_path)
+                                <a href="{{ route('job-postings.candidates.documents.show', [$jobPosting, $application, $document]) }}" target="_blank" rel="noopener" class="inline-block rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere underline-offset-4 transition hover:bg-zinc-50 hover:underline" @if ($document->error_message) title="{{ $document->error_message }}" @endif>{{ $badgeText }} ↗</a>
+                            @else
+                                <span class="inline-block rounded-full border border-line px-3 py-1.5 text-xs wrap-anywhere" @if ($document->error_message) title="{{ $document->error_message }}" @endif>{{ $badgeText }}</span>
+                            @endif
+                        </li>
                     @endforeach
                 </ul>
                 @foreach ($application->documents->where('parsing_status', 'failed')->whereNotNull('error_message') as $document)

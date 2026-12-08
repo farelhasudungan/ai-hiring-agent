@@ -39,6 +39,7 @@ Route::middleware('auth')->group(function (): void {
     Route::post('job-postings/{jobPosting}/intake/sheet', [SheetIntakeController::class, 'store'])->name('job-postings.intake.sheet');
     Route::get('job-postings/{jobPosting}/candidates/{application}', [CandidateController::class, 'show'])->scopeBindings()->name('job-postings.candidates.show');
     Route::patch('job-postings/{jobPosting}/candidates/{application}/decision', [CandidateController::class, 'updateDecision'])->scopeBindings()->name('job-postings.candidates.decision');
+    Route::get('job-postings/{jobPosting}/candidates/{application}/documents/{document}', [CandidateController::class, 'document'])->scopeBindings()->name('job-postings.candidates.documents.show');
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
     Route::post('/chat', [ChatController::class, 'store'])->name('chat.store');
     Route::get('/chat/{conversation}', [ChatController::class, 'show'])->name('chat.show');
