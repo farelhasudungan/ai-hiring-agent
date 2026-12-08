@@ -4,10 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\StoreJobPostingRequest;
 use App\Http\Requests\UpdateJobPostingRequest;
+use App\Models\AiScreening;
+use App\Models\ApplicationDocument;
 use App\Models\JobPosting;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\View\View;
 
 class JobPostingController extends Controller
@@ -76,12 +79,24 @@ class JobPostingController extends Controller
     {
         Gate::authorize('delete', $jobPosting);
 
-        if ($jobPosting->applications()->exists()) {
-            return redirect()->route('job-postings.show', $jobPosting)
-                ->with('status', 'This job posting has applications, so it cannot be deleted. Close it instead.');
-        }
+        $applicationIds = $jobPosting->applications()->select('id');
+
+        $documentPaths = ApplicationDocument::query()
+            ->whereIn('application_id', $applicationIds)
+            ->whereNotNull('file_path')
+            ->pluck('file_path')
+            ->all();
+
+        $summaryPaths = AiScreening::query()
+            ->where(fn ($query) => $query->where('job_id', $jobPosting->id)->orWhereIn('application_id', $applicationIds))
+            ->whereNotNull('summary_path')
+            ->pluck('summary_path')
+            ->all();
 
         $jobPosting->delete();
+
+        Storage::disk(config('filesystems.intake_disk'))->delete($documentPaths);
+        Storage::disk('local')->delete($summaryPaths);
 
         return redirect()->route('job-postings.index')->with('status', 'Job posting deleted.');
     }

@@ -1,9 +1,12 @@
 <?php
 
+use App\Models\AiScreening;
 use App\Models\Application;
+use App\Models\ApplicationDocument;
 use App\Models\JobPosting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 
 uses(LazilyRefreshDatabase::class);
 
@@ -118,6 +121,24 @@ test('users cannot update or delete another company posting', function () {
     $this->assertDatabaseHas('job_postings', ['id' => $other->id, 'title' => $other->title]);
 });
 
+test('the delete confirmation dialog warns how many applications will be removed', function () {
+    $user = companyUser('hr');
+    $jobPosting = JobPosting::factory()->for($user->company)->create(['title' => 'Backend Engineer']);
+    Application::factory()->count(2)->create(['company_id' => $user->company_id, 'job_id' => $jobPosting->id]);
+
+    $this->actingAs($user)->get(route('job-postings.show', $jobPosting))
+        ->assertOk()
+        ->assertSee('id="delete-job-posting"', false)
+        ->assertSee('data-open-dialog="delete-job-posting"', false)
+        ->assertSeeText('and its 2 applications, including their documents and AI screenings, will be removed.');
+
+    $viewer = User::factory()->create(['company_id' => $user->company_id, 'role' => 'viewer']);
+
+    $this->actingAs($viewer)->get(route('job-postings.show', $jobPosting))
+        ->assertOk()
+        ->assertDontSee('id="delete-job-posting"', false);
+});
+
 test('hr can delete a posting without applications', function () {
     $user = companyUser('hr');
     $jobPosting = JobPosting::factory()->for($user->company)->create();
@@ -127,13 +148,51 @@ test('hr can delete a posting without applications', function () {
     $this->assertDatabaseMissing('job_postings', ['id' => $jobPosting->id]);
 });
 
-test('a posting with applications cannot be deleted', function () {
+test('deleting a posting deletes its applications, documents, screenings and stored files', function () {
+    Storage::fake('local');
+    Storage::fake(config('filesystems.intake_disk'));
+    $intakeDisk = Storage::disk(config('filesystems.intake_disk'));
     $user = companyUser('hr');
     $jobPosting = JobPosting::factory()->for($user->company)->create();
-    Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $jobPosting->id]);
+    $otherJob = JobPosting::factory()->for($user->company)->create();
+
+    $application = Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $jobPosting->id]);
+    $document = ApplicationDocument::factory()->for($application)->create(['file_path' => 'applications/1/resume.pdf']);
+    $linkedDocument = ApplicationDocument::factory()->for($application)->linked()->create();
+    $screening = AiScreening::factory()->create([
+        'application_id' => $application->id,
+        'job_id' => $jobPosting->id,
+        'document_id' => $document->id,
+        'summary_path' => 'screenings/1.md',
+    ]);
+    $intakeDisk->put('applications/1/resume.pdf', 'pdf');
+    Storage::disk('local')->put('screenings/1.md', 'summary');
+
+    $otherApplication = Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $otherJob->id]);
+    $otherDocument = ApplicationDocument::factory()->for($otherApplication)->create(['file_path' => 'applications/1/other.pdf']);
+    $otherScreening = AiScreening::factory()->create([
+        'application_id' => $otherApplication->id,
+        'job_id' => $otherJob->id,
+        'summary_path' => 'screenings/2.md',
+    ]);
+    $intakeDisk->put('applications/1/other.pdf', 'pdf');
+    Storage::disk('local')->put('screenings/2.md', 'summary');
 
     $this->actingAs($user)->delete(route('job-postings.destroy', $jobPosting))
-        ->assertRedirectToRoute('job-postings.show', $jobPosting);
+        ->assertRedirectToRoute('job-postings.index')
+        ->assertSessionHas('status', 'Job posting deleted.');
 
-    $this->assertDatabaseHas('job_postings', ['id' => $jobPosting->id]);
+    $this->assertDatabaseMissing('job_postings', ['id' => $jobPosting->id]);
+    $this->assertDatabaseMissing('applications', ['id' => $application->id]);
+    $this->assertDatabaseMissing('application_documents', ['id' => $document->id]);
+    $this->assertDatabaseMissing('application_documents', ['id' => $linkedDocument->id]);
+    $this->assertDatabaseMissing('ai_screenings', ['id' => $screening->id]);
+    $intakeDisk->assertMissing('applications/1/resume.pdf');
+    Storage::disk('local')->assertMissing('screenings/1.md');
+
+    $this->assertDatabaseHas('applications', ['id' => $otherApplication->id]);
+    $this->assertDatabaseHas('application_documents', ['id' => $otherDocument->id]);
+    $this->assertDatabaseHas('ai_screenings', ['id' => $otherScreening->id]);
+    $intakeDisk->assertExists('applications/1/other.pdf');
+    Storage::disk('local')->assertExists('screenings/2.md');
 });

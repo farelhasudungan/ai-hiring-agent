@@ -94,11 +94,7 @@
 
         @can('update', $jobPosting)
             <div class="flex flex-wrap items-center justify-between gap-4">
-                <form action="{{ route('job-postings.destroy', $jobPosting) }}" method="POST" onsubmit="return confirm('Delete this job posting?')">
-                    @csrf
-                    @method('DELETE')
-                    <button type="submit" class="inline-flex min-h-11 items-center text-sm text-red-800 underline underline-offset-4">Delete job posting</button>
-                </form>
+                <button type="button" data-open-dialog="delete-job-posting" aria-haspopup="dialog" class="inline-flex min-h-11 items-center text-sm text-red-800 underline underline-offset-4">Delete job posting</button>
                 <a href="{{ route('job-postings.edit', $jobPosting) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">Edit job posting</a>
             </div>
         @endcan
@@ -107,7 +103,30 @@
         @php($pdfIntakeFailed = $errors->has('files') || $errors->has('files.*') || (session('intake_rejected') && session('intake_source') === 'pdf'))
         @php($sheetIntakeFailed = $errors->has('sheet') || (session('intake_rejected') && session('intake_source') === 'sheet'))
 
-        <dialog id="upload-candidates" aria-labelledby="upload-candidates-heading" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        <dialog id="delete-job-posting" aria-labelledby="delete-job-posting-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+            <form action="{{ route('job-postings.destroy', $jobPosting) }}" method="POST" class="flex flex-col gap-5 p-6 sm:p-8">
+                @csrf
+                @method('DELETE')
+                <div class="flex flex-col gap-2">
+                    <h2 id="delete-job-posting-heading" class="text-lg font-medium">Delete this job posting?</h2>
+                    <p class="text-sm text-muted wrap-anywhere">
+                        <span class="font-medium text-ink">{{ $jobPosting->title }}</span>
+                        @if ($jobPosting->applications_count > 0)
+                            and its {{ $jobPosting->applications_count }} {{ Str::plural('application', $jobPosting->applications_count) }}, including their documents and AI screenings, will be removed.
+                        @else
+                            will be removed.
+                        @endif
+                        This cannot be undone.
+                    </p>
+                </div>
+                <div class="flex flex-wrap justify-end gap-3">
+                    <button type="button" data-close-dialog autofocus class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50">Cancel</button>
+                    <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-red-700 px-5 text-sm font-medium text-white transition hover:bg-red-800">Delete job posting</button>
+                </div>
+            </form>
+        </dialog>
+
+        <dialog id="upload-candidates"aria-labelledby="upload-candidates-heading" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
             <div class="flex flex-col gap-5 p-6 sm:p-8">
                 <div class="flex items-start justify-between gap-4">
                     <div class="flex flex-col gap-1.5">
