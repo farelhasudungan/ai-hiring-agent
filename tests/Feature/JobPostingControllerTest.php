@@ -196,3 +196,20 @@ test('deleting a posting deletes its applications, documents, screenings and sto
     $intakeDisk->assertExists('applications/1/other.pdf');
     Storage::disk('local')->assertExists('screenings/2.md');
 });
+
+test('the candidate list refreshes itself only while a candidate is parsing or analyzing', function (string $status, bool $polls) {
+    $user = companyUser();
+    $jobPosting = JobPosting::factory()->for($user->company)->create();
+    Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $jobPosting->id, 'status' => 'scored']);
+    Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $jobPosting->id, 'status' => $status]);
+
+    $response = $this->actingAs($user)->get(route('job-postings.show', $jobPosting))->assertOk();
+
+    $polls ? $response->assertSee('data-poll', false) : $response->assertDontSee('data-poll', false);
+})->with([
+    'parsing' => ['parsing', true],
+    'analyzing' => ['analyzing', true],
+    'queued' => ['queued', false],
+    'failed' => ['failed', false],
+    'shortlisted' => ['shortlisted', false],
+]);

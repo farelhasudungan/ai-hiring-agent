@@ -178,3 +178,53 @@ document.querySelectorAll('[data-dropzone]').forEach((zone) => {
         }
     });
 });
+
+const liveCandidates = document.querySelector('[data-live-candidates]');
+
+if (liveCandidates?.hasAttribute('data-poll')) {
+    const refreshCandidates = async () => {
+        if (document.hidden) {
+            setTimeout(refreshCandidates, 3000);
+
+            return;
+        }
+
+        const section = document.querySelector('[data-live-candidates]');
+        const response = await fetch(window.location.href, { headers: { Accept: 'text/html' }, cache: 'no-store' }).catch(() => null);
+
+        if (!response?.ok || response.redirected) {
+            return;
+        }
+
+        const fresh = new DOMParser().parseFromString(await response.text(), 'text/html').querySelector('[data-live-candidates]');
+
+        if (!fresh) {
+            return;
+        }
+
+        const checkedIds = [...section.querySelectorAll('input[name="application_ids[]"]:checked')].map((input) => input.value);
+        const focusedId = document.activeElement?.id;
+
+        section.querySelectorAll('[data-live]').forEach((region) => {
+            region.replaceWith(fresh.querySelector(`[data-live="${region.dataset.live}"]`) ?? region);
+        });
+
+        checkedIds.forEach((id) => {
+            const input = section.querySelector(`input[name="application_ids[]"][value="${id}"]`);
+
+            if (input && !input.disabled) {
+                input.checked = true;
+            }
+        });
+
+        if (focusedId) {
+            document.getElementById(focusedId)?.focus();
+        }
+
+        if (fresh.hasAttribute('data-poll')) {
+            setTimeout(refreshCandidates, 3000);
+        }
+    };
+
+    setTimeout(refreshCandidates, 3000);
+}

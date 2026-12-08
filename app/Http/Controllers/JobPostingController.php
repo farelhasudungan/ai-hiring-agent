@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Http\Requests\StoreJobPostingRequest;
 use App\Http\Requests\UpdateJobPostingRequest;
 use App\Models\AiScreening;
+use App\Models\Application;
 use App\Models\ApplicationDocument;
 use App\Models\JobPosting;
 use Illuminate\Http\RedirectResponse;
@@ -54,10 +55,13 @@ class JobPostingController extends Controller
     {
         Gate::authorize('view', $jobPosting);
 
+        $applications = $jobPosting->applications()->with('documents')->latest()->paginate(15)->withQueryString();
+
         return view('job-postings.show', [
             'jobPosting' => $jobPosting->loadCount('applications'),
             'screenableCount' => $jobPosting->screenableApplications()->count(),
-            'applications' => $jobPosting->applications()->with('documents')->latest()->paginate(15)->withQueryString(),
+            'applications' => $applications,
+            'hasCandidatesInProgress' => $applications->contains(fn (Application $application): bool => in_array($application->status, Application::IN_PROGRESS_STATUSES, true)),
         ]);
     }
 

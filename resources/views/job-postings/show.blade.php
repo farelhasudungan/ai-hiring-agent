@@ -47,49 +47,51 @@
             @endif
         </section>
 
-        <section class="flex flex-col gap-4 rounded-2xl border border-line/60 bg-paper p-6 sm:p-8" aria-labelledby="candidates-heading">
+        <section class="flex flex-col gap-4 rounded-2xl border border-line/60 bg-paper p-6 sm:p-8" aria-labelledby="candidates-heading" data-live-candidates @if ($hasCandidatesInProgress) data-poll @endif>
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h2 id="candidates-heading" class="text-lg font-medium">Candidates</h2>
-                <p class="text-xs text-muted">{{ $screenableCount }} waiting for AI screening</p>
+                <p class="text-xs text-muted" data-live="candidate-count">{{ $screenableCount }} waiting for AI screening</p>
             </div>
 
             @error('screening')<p role="alert" class="rounded-xl border border-red-700 px-6 py-4 text-sm text-red-800">{{ $message }}</p>@enderror
 
-            @if ($applications->isEmpty())
-                <p class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">No candidates yet. Upload PDFs to get started.</p>
-            @else
-                <form action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST" class="flex flex-col gap-4">
-                    @csrf
-                    <ul class="flex flex-col divide-y divide-line/60">
-                        @foreach ($applications as $application)
-                            @php($canScreen = in_array($application->status, \App\Models\Application::SELECTABLE_STATUSES, true) && $application->documents->contains(fn ($document) => $document->parsing_status === 'success' && $document->parsed_text !== null))
-                            <li class="flex items-center gap-4 py-3">
-                                @can('update', $jobPosting)
-                                    <input type="checkbox" name="application_ids[]" value="{{ $application->id }}" id="application-{{ $application->id }}" @disabled(! $canScreen) class="size-5 rounded border-line disabled:opacity-40" aria-label="Select {{ $application->full_name ?? 'candidate '.$application->id }}">
-                                @endcan
-                                <a href="{{ route('job-postings.candidates.show', [$jobPosting, $application]) }}" class="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline">
-                                    <span class="truncate text-sm font-medium">{{ $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id }}</span>
-                                    <span class="truncate text-xs text-muted">{{ $application->email ?? 'Email not extracted yet' }}</span>
-                                </a>
-                                @if ($application->latest_match_score !== null)
-                                    <span class="rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-800">{{ $application->latest_match_score }}/100</span>
-                                @endif
-                                <x-application-status :status="$application->status" />
-                            </li>
-                        @endforeach
-                    </ul>
+            <div class="flex flex-col gap-4" data-live="candidate-list">
+                @if ($applications->isEmpty())
+                    <p class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">No candidates yet. Upload PDFs to get started.</p>
+                @else
+                    <form action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST" class="flex flex-col gap-4">
+                        @csrf
+                        <ul class="flex flex-col divide-y divide-line/60">
+                            @foreach ($applications as $application)
+                                @php($canScreen = in_array($application->status, \App\Models\Application::SELECTABLE_STATUSES, true) && $application->documents->contains(fn ($document) => $document->parsing_status === 'success' && $document->parsed_text !== null))
+                                <li class="flex items-center gap-4 py-3">
+                                    @can('update', $jobPosting)
+                                        <input type="checkbox" name="application_ids[]" value="{{ $application->id }}" id="application-{{ $application->id }}" @disabled(! $canScreen) class="size-5 rounded border-line disabled:opacity-40" aria-label="Select {{ $application->full_name ?? 'candidate '.$application->id }}">
+                                    @endcan
+                                    <a href="{{ route('job-postings.candidates.show', [$jobPosting, $application]) }}" class="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline">
+                                        <span class="truncate text-sm font-medium">{{ $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id }}</span>
+                                        <span class="truncate text-xs text-muted">{{ $application->email ?? 'Email not extracted yet' }}</span>
+                                    </a>
+                                    @if ($application->latest_match_score !== null)
+                                        <span class="rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-800">{{ $application->latest_match_score }}/100</span>
+                                    @endif
+                                    <x-application-status :status="$application->status" />
+                                </li>
+                            @endforeach
+                        </ul>
 
-                    @can('update', $jobPosting)
-                        <div class="flex flex-wrap items-center gap-3">
-                            <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-medium text-white transition hover:bg-brand/90">Run AI on selected</button>
-                            <button type="submit" formaction="{{ route('job-postings.screening.store', $jobPosting) }}" form="screen-all" @disabled($screenableCount === 0) class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50">Run AI on all waiting ({{ $screenableCount }})</button>
-                        </div>
-                    @endcan
-                </form>
-                <form id="screen-all" action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST">@csrf</form>
+                        @can('update', $jobPosting)
+                            <div class="flex flex-wrap items-center gap-3">
+                                <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-medium text-white transition hover:bg-brand/90">Run AI on selected</button>
+                                <button type="submit" formaction="{{ route('job-postings.screening.store', $jobPosting) }}" form="screen-all" @disabled($screenableCount === 0) class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50">Run AI on all waiting ({{ $screenableCount }})</button>
+                            </div>
+                        @endcan
+                    </form>
+                    <form id="screen-all" action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST">@csrf</form>
 
-                {{ $applications->links() }}
-            @endif
+                    {{ $applications->links() }}
+                @endif
+            </div>
         </section>
 
         @can('update', $jobPosting)

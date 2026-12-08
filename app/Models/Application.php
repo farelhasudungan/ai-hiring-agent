@@ -48,6 +48,13 @@ class Application extends Model
     public const SELECTABLE_STATUSES = ['received', 'queued', 'failed', 'scored'];
 
     /**
+     * Statuses a background job is still working on, so the page showing them goes stale.
+     *
+     * @var list<string>
+     */
+    public const IN_PROGRESS_STATUSES = ['parsing', 'analyzing'];
+
+    /**
      * Statuses that are still driven by document intake. Later statuses are
      * owned by screening and review and are never changed by intake.
      *
