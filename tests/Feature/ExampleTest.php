@@ -1,24 +1,16 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-
 test('the application returns a successful response', function () {
     $response = $this->get('/');
 
-    $response->assertOk()
-        ->assertViewIs('home')
-        ->assertSee('href="'.route('home').'"', false)
-        ->assertSee('href="'.route('about').'"', false)
-        ->assertSee('About / Tim Kami');
+    $response->assertStatus(200);
 });
 
-test('the home page shows about links when the about route is available', function () {
-    Route::view('/about', 'home')->name('about');
-    Route::getRoutes()->refreshNameLookups();
-
-    $response = $this->get('/');
-
-    $response->assertOk()
-        ->assertSee('href="'.route('about').'"', false)
-        ->assertSee('About / Tim Kami');
+test('the landing page renders the hero and links guests to sign up', function () {
+    $this->get(route('home'))
+        ->assertOk()
+        ->assertSee('Screen candidates in seconds.')
+        ->assertSee('Everything essential. Zero clutter.')
+        ->assertSee(route('register'))
+        ->assertSee(route('login'));
 });

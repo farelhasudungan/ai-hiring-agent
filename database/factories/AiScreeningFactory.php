@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\AiScreening;
 use App\Models\Application;
+use App\Models\JobPosting;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -20,17 +21,17 @@ class AiScreeningFactory extends Factory
     {
         return [
             'application_id' => Application::factory(),
-            'job_id' => fn (array $attributes): int => Application::query()
-                ->findOrFail($attributes['application_id'])->job_id,
+            'job_id' => JobPosting::factory(),
             'document_id' => null,
             'model_name' => 'qwen2.5:7b',
             'status' => 'queued',
-            'prompt_text' => 'Compare the candidate resume with the job requirements.',
+            'prompt_text' => fake()->paragraphs(2, true),
+            'input_snapshot' => null,
             'raw_response' => null,
             'parsed_response' => null,
             'match_score' => null,
             'recommendation' => null,
-            'summary' => null,
+            'summary_path' => null,
             'candidate_skills' => null,
             'matched_skills' => null,
             'missing_skills' => null,

@@ -13,7 +13,11 @@ class Setting extends Model
     /** @use HasFactory<SettingFactory> */
     use HasFactory;
 
-    /** @return array<string, string> */
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [

@@ -2,14 +2,9 @@
 
 namespace App\Providers;
 
-use App\Models\CandidateScoringAgent;
-use App\Models\HiringRecommendationAgent;
-use App\Models\ResumeParserAgent;
-use App\Models\User;
-use App\Services\Llm\LlmClientInterface;
-use App\Services\Llm\LlmManager;
-use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -19,8 +14,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        $this->app->singleton(LlmManager::class);
-        $this->app->bind(LlmClientInterface::class, LlmManager::class);
+        //
     }
 
     /**
@@ -28,13 +22,17 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Relation::enforceMorphMap([
-            'user' => User::class,
-            'resume_parser' => ResumeParserAgent::class,
-            'candidate_scoring' => CandidateScoringAgent::class,
-            'hiring_recommendation' => HiringRecommendationAgent::class,
-        ]);
+        RateLimiter::for('login', function (Request $request): Limit {
+            $email = $request->input('email');
+            $identifier = is_string($email) ? mb_strtolower(trim($email)) : '';
 
-        Model::preventLazyLoading(! $this->app->isProduction());
+            return Limit::perMinute(5)->by(hash('sha256', $identifier.'|'.$request->ip()));
+        });
+
+        RateLimiter::for('ai-connection-test', fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->user()?->id));
+
+        RateLimiter::for('ai-chat', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->user()?->id));
+
+        RateLimiter::for('registration', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
     }
 }

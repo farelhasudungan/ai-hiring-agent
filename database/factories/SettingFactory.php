@@ -18,8 +18,8 @@ class SettingFactory extends Factory
     public function definition(): array
     {
         return [
-            'key' => fake()->unique()->slug(),
-            'value' => ['enabled' => true],
+            'key' => fake()->unique()->slug(2),
+            'value' => ['enabled' => fake()->boolean()],
         ];
     }
 }

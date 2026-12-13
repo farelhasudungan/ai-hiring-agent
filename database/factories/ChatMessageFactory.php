@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\ChatConversation;
 use App\Models\ChatMessage;
-use App\Models\ChatSession;
 use Illuminate\Database\Eloquent\Factories\Factory;
 
 /**
@@ -19,30 +19,16 @@ class ChatMessageFactory extends Factory
     public function definition(): array
     {
         return [
-            'chat_session_id' => ChatSession::factory(),
-            'role' => fake()->randomElement(['user', 'assistant', 'system', 'tool']),
-            'content' => fake()->paragraph(),
+            'conversation_id' => ChatConversation::factory(),
+            'role' => ChatMessage::ROLE_USER,
+            'content' => fake()->sentence(),
+            'tool_calls' => null,
+            'candidate_ids' => null,
         ];
     }
 
-    public function user(): static
+    public function fromAssistant(): static
     {
-        return $this->state(fn (array $attributes) => [
-            'role' => 'user',
-        ]);
-    }
-
-    public function assistant(): static
-    {
-        return $this->state(fn (array $attributes) => [
-            'role' => 'assistant',
-        ]);
-    }
-
-    public function system(): static
-    {
-        return $this->state(fn (array $attributes) => [
-            'role' => 'system',
-        ]);
+        return $this->state(['role' => ChatMessage::ROLE_ASSISTANT]);
     }
 }

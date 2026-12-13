@@ -18,9 +18,9 @@ class CompanyFactory extends Factory
     public function definition(): array
     {
         return [
-            'name' => fake()->company(),
-            'slug' => fake()->unique()->slug(),
-            'plan' => 'free',
+            'name' => fake()->unique()->company(),
+            'slug' => fake()->unique()->slug(3),
+            'plan' => fake()->randomElement(['free', 'pro', 'enterprise']),
         ];
     }
 }

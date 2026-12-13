@@ -31,9 +31,17 @@ class UserFactory extends Factory
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
             'password' => static::$password ??= Hash::make('password'),
-            'remember_token' => Str::random(10),
             'role' => 'viewer',
+            'remember_token' => Str::random(10),
         ];
+    }
+
+    public function withoutCompany(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'company_id' => null,
+            'role' => 'viewer',
+        ]);
     }
 
     /**

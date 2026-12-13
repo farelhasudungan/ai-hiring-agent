@@ -1,177 +1,231 @@
-# Steep — Style Reference
-> serif analytics on warm paper
+# Design System — Roku (AI Hiring Agent)
 
-**Theme:** light
+Source of truth: the landing page at `resources/views/welcome.blade.php`, implemented from the Figma file *Roku | AI hiring agent* (node `4:286`).
 
-Source measurements are normalized; roles and recommendations are interpreted. Font summary lists are independent, not paired by position. HTML examples are reconstructions, not source components.
+## 1. Visual Theme & Atmosphere
 
-Steep renders analytics as editorial — serif Signifier headlines float over a near-monochrome white canvas while a single warm peach accent (#fbe1d1) punctuates an otherwise achromatic system. The page reads like a product magazine spread: oversized italicized display type, generous breathing room, large soft-edged cards at 24px radius, and pill-shaped controls that sit flat against the surface. Components feel quiet and weightless — shadows are barely-there, borders are hairline, and color is rationed to functional emphasis (a peach callout card, a dark brown label on peach). The product surfaces (region tables, activation charts, AI composers) are presented as floating artifacts around the headline, not nested in a dashboard shell.
+Roku reads like a quiet, editorial product brief: pure white paper, black type, zinc grays, and a single confident blue. Nothing is boxed in. Sections are separated by generous whitespace and, at most, a 1px hairline divider — no cards, no gradients, no heavy shadows. The page trusts typography to carry hierarchy.
 
-## Colors
+The two signature gestures are **typographic contrast** and **monospace annotations**. The hero headline pairs a black medium-weight line with a muted zinc regular-weight line ("Screen candidates in seconds. / You make the final call."), so emphasis comes from weight and tone rather than color. Small uppercase monospace labels ("CAPABILITIES", "— TESTIMONIAL", "01 / 02 / 03") act like editor's margin notes, signalling structure without decoration.
 
-| Name | Value | Role |
-|------|-------|------|
-| Ink Black | `#17191c` | Primary text, filled button background, nav logo — the only dark surface in the system; every CTA and body headline resolves to this near-black |
-| Paper White | `#ffffff` | Page canvas, button text, elevated card surfaces — the dominant background tone carrying ~76 frequency points |
-| Mist Gray | `#f2f2f3` | Card surfaces, secondary backgrounds, input fills — the quiet layer beneath paper for nested content |
-| Fog White | `#fafafb` | Secondary page background for alternating sections, hover surfaces — one step above paper for subtle band variation |
-| Slate Gray | `#777b86` | Link color, muted helper text, footer copy — cool desaturated gray that sits between body text and disabled |
-| Ash Gray | `#979799` | Tertiary labels, category tags (Marketing, Finance, Sales) — one step lighter than link color |
-| Smoke Gray | `#a3a6af` | Placeholder text (Ask anything…), disabled labels — the lightest functional gray, used when text recedes |
-| Blush Peach | `#fbe1d1` | Accent card background, warm highlight wash — the only chromatic surface in the system; creates editorial warmth against monochrome |
-| Sienna Brown | `#5d2a1a` | Text and stroke on peach surfaces, dark accent for chart line strokes — a warm deep brown that pairs with Blush Peach like ink on kraft paper |
+**Key Characteristics:**
+- Pure white canvas (`#FFFFFF`) — clean, clinical, product-first
+- One accent color: Brand Blue (`#2563EB`), reserved for primary CTAs
+- Geist for everything readable; Geist Mono only for eyebrow labels, numbering, and compliance badges
+- Two-tone headlines: black medium + zinc-500 regular for the second line
+- Cardless layouts: 3-column editorial lists with top hairline dividers
+- Small, compact controls (12px labels, 12px radius) — the UI whispers, the headline speaks
+- Sticky translucent header with backdrop blur
+- Zero gradients, zero decorative shadows
 
-## Typography
+## 2. Color Palette & Roles
 
-### Signifier — Display and headline serif — used exclusively for H1/H2 at three sizes; weight stays at 400 (regular) at every scale, which is the signature choice: the serif whispers authority rather than shouting in bold
-- **Substitute:** GT Sectra, Tiempos Headline, Source Serif 4, or ui-serif/Georgia as fallback
-- **Weights:** 400
-- **Sizes:** 44px, 64px, 90px
-- **Line height:** 1.30
-- **Letter spacing:** -2.25px at 90px, -0.96px at 64px, -0.66px at 44px
+### Primary
+- **Brand Blue** (`#2563EB`, Tailwind token `brand`): Primary CTA background ("Get started", "Start free trial", "Start 14-day trial"). Hover: `brand/90`. Never used for body text or large surfaces.
+- **Black** (`#000000`): Headlines, metric values, feature titles, strong labels, and the logo tile.
 
-### Sohne — Body, UI, and navigation sans — the workhorse covering everything from 14px metadata to 26px subheads; the half-step weights (430, 450, 480) create fine-grained hierarchy without jumping to bold
-- **Substitute:** Inter, Söhne (Klim Type Foundry), or ui-sans-serif/system-ui stack
-- **Weights:** 400, 430, 450, 480, 500
-- **Sizes:** 14px, 15px, 16px, 17px, 18px, 20px, 22px, 26px
-- **Line height:** 1.00–1.50
-- **Letter spacing:** -0.234px at 26px, -0.162px at 18px, 0 at body sizes
+### Surface & Background
+- **White** (`#FFFFFF`): Page canvas, footer, and secondary button fill.
+- **Header Glass** (`rgba(255,255,255,0.9)` + `backdrop-blur-md`): Sticky header surface.
 
-### Type Scale
+### Neutrals & Text (Tailwind zinc scale)
+| Token | Hex | Use |
+|-------|-----|-----|
+| `zinc-800` | `#27272A` | Secondary button label |
+| `zinc-600` | `#52525B` | Body copy, subtitles, nav links, feature descriptions |
+| `zinc-500` | `#71717A` | Muted secondary headline line, metric descriptions, footer links, captions, badges |
+| `zinc-400` | `#A1A1AA` | Monospace eyebrows, numbering, copyright & legal links |
+| `zinc-300` | `#D4D4D8` | Secondary button border |
+| `zinc-200` | `#E4E4E7` | Hairline dividers, avatar border |
 
-| Role | Family | Weight | Size | Line Height | Letter Spacing |
-|------|--------|--------|------|-------------|----------------|
-| caption | — | — | 15px | 1.5 | — |
-| body | — | — | 17px | 1.35 | — |
-| body-lg | — | — | 20px | 1.35 | — |
-| subheading | — | — | 22px | 1.5 | — |
-| heading-sm | — | — | 26px | 1.18 | -0.23px |
-| heading | — | — | 44px | 1.3 | -0.66px |
-| heading-lg | — | — | 64px | 1.3 | -0.96px |
-| display | — | — | 90px | 1.3 | -2.25px |
+### Gradient System
+None. Depth comes only from whitespace and hairline borders.
 
-## Spacing & Layout
+## 3. Typography Rules
 
-**Base unit:** 4px
+### Font Family
+- **Primary**: `Geist` (Tailwind `font-geist`), weights 400 / 500 / 600 / 700. Loaded via `bunny()` in `vite.config.js`.
+- **Mono**: `Geist Mono` (Tailwind `font-geist-mono`), weight 400. Fallback `Liberation Mono`, `ui-monospace`.
 
-**Density:** comfortable
+### Hierarchy
 
-- **Page max-width:** 1200px
-- **Section gap:** 80px
-- **Card padding:** 20px
-- **Element gap:** 8px
+| Role | Size | Weight | Line Height | Letter Spacing | Notes |
+|------|------|--------|-------------|----------------|-------|
+| H1 (hero) | 64px (`lg`), 48px (`sm`), 36px (mobile) | 500 / 400 | 64px | -0.04em (-2.56px) | Line 2 is weight 400, `zinc-500` |
+| Hero subtitle | 18px (16px mobile) | 400 | 28px | normal | `zinc-600`, max-width 576px |
+| H2 (CTA) | 36px (30px mobile) | 500 | 40px | -0.9px | Centered |
+| H2 (section) | 30px | 500 | 36px | -0.75px | Left-aligned |
+| Metric value | 30px | 500 | 36px | -0.75px | |
+| Testimonial quote | 20px (18px mobile) | 400 | 28px | -0.5px | `text-balance` |
+| H3 (feature) / Brand | 14px | 600 | 20px | -0.35px | |
+| Section description | 14px | 400 | 20px | normal | `zinc-600` |
+| Small label / Button | 12px | 500–600 | 16px | normal | Nav links, CTAs, metric labels |
+| Small body | 12px | 400 | 19.5px | normal | Feature & metric descriptions |
+| Eyebrow (mono) | 11–12px | 400 | 16.5px / 16px | +1.1px / +1.2px (≈0.1em) | Uppercase, `zinc-400` |
+| Numbering (mono) | 12px | 400 | 16px | normal | "01", "02", "03" |
+| Footer column header | 12px | 600 | 16px | -0.3px | Black, not uppercase |
 
-### Border Radius
+### Principles
+- **Contrast through weight and tone, not color.** Black 500 vs zinc 400 is the main hierarchy device.
+- **Negative tracking scales with size**: -0.04em on display, ~-0.025em on 30–36px, -0.35px on 14px titles.
+- **Uppercase is mono-only.** Only Geist Mono eyebrows are uppercase; Geist text is never uppercased.
+- **Small body is 12px with a generous 19.5px line-height (1.625)** for an airy, editorial feel.
 
-- **cards:** 24px
-- **images:** 12px
-- **inputs:** 16px
-- **buttons:** 9999px
-- **smallCards:** 16px
-- **elevatedCards:** 20px
+## 4. Component Stylings
 
-## Components
+### Buttons
 
-### Pill Button — Filled
-**Role:** Primary call-to-action (Get started, Book a demo)
+**Primary — Brand Blue**
+- Background `brand` (`#2563EB`), text white, 12px / 500
+- Radius 12px (`rounded-xl`)
+- Padding 10px 24px (header variant: 6px 16px)
+- Trailing 16×16 white arrow icon (`images/landing/arrow-right-white.svg`), gap 8px (header 6px)
+- Shadow `drop-shadow-[0_1px_1px_rgba(0,0,0,0.05)]`
+- Hover `bg-brand/90`
 
-Background #17191c, text #ffffff, border 1px solid #ffffff (invisible against fill), border-radius 9999px (fully rounded), padding 0 20px, height auto with text. Sohne 16px weight 400. No shadow. The pill shape and dark fill against white is the signature action element — it reads as a solid black lozenge.
+**Secondary — Outline**
+- Background white, text `zinc-800`, 12px / 500
+- Border 1px `zinc-300`, hover `zinc-500`
+- Radius 12px, padding 11px 25px (matches primary height)
 
-### Pill Button — Ghost
-**Role:** Secondary action paired with filled primary (Book a demo beside Get started)
+**Text Link — Ghost**
+- Text `zinc-600` 12px / 500, padding 4px 8px, hover black. Used for "Log in" and nav links.
 
-Background transparent, text #17191c, border 1px solid #17191c, border-radius 9999px, padding 0 20px. Sohne 16px weight 400. Shares the pill geometry with the filled variant so they read as a matched pair on the same baseline.
+**Inline Arrow Link**
+- Text black 12px / 500 followed by a 16×16 black arrow (`images/landing/arrow-right-black.svg`), gap 6px. Used at the bottom of feature items.
 
-### Text Link with Arrow
-**Role:** Inline navigation and section transitions (Learn more →, Read the story →)
+### Logo
+- Black square tile, radius 2px (`rounded-xs`), white bold "R" — 24px tile / 15px letter in header, 16px tile / 10px letter in footer.
+- Header: tile + "oku" (reads "Roku"); footer: tile + "Roku".
 
-No background, no border, no border-radius, text #17191c, Sohne 16px weight 400, padding 20px 0. The arrow glyph (→) is part of the label, not a separate icon. This is the lowest-emphasis interactive element — underlines only on hover.
+### Header
+- `sticky top-0`, `bg-white/90 backdrop-blur-md`, height 56px, max-width 1024px, padding-x 24px
+- 3-column grid (`grid-cols-[1fr_auto_1fr]`) so the nav stays exactly centered regardless of left/right widths
+- Nav links gap 28px, hidden below `md`
+- Right actions: ghost "Log in" + primary "Get started" (authenticated: single "Dashboard" button)
 
-### Nav Link
-**Role:** Top navigation items (Product, Resources, Customers, Pricing)
+### Metrics Strip
+- 3 equal columns, gap 32px, max-width 896px; no boxes
+- Value (30px) → label (12px / 600) → description (12px / `zinc-500`), gap 3px
 
-No background or border, text #17191c, Sohne 16px weight 400, padding 2px 0. Sits in a transparent top bar with the logo left and CTAs right. The nav is whisper-quiet — no background, no shadow, no separator.
+### Editorial Feature List
+- Eyebrow + H2 + description stacked with 8px gap; 56px gap to list
+- 3 columns, gap 40px; each item has `border-t border-zinc-200`, padding-top 20px
+- Mono number → title → description (gap 7px), then inline arrow link pinned to the bottom (`justify-between`)
 
-### Neutral Card
-**Role:** Feature blocks, content containers, and base card surface
+### Testimonial
+- Centered, max-width 768px, padding 80px vertical, gap 24px
+- Mono eyebrow "— TESTIMONIAL", quote, then figcaption: 36px avatar (radius 12px, 1px `zinc-200` border, `object-cover`) + name (12px / 600) and role (11px / `zinc-500`)
 
-Background #f2f2f3, border-radius 24px, no shadow, no border, padding varies (0 internally with content children providing their own padding). This is the default workhorse card — flat, soft, and quiet.
+### CTA Section
+- Centered, max-width 576px: mono eyebrow → H2 → description → button pair (gap 12px) → mono compliance badges separated by "•" (gap 24px, `zinc-500`)
 
-### Accent Peach Card
-**Role:** Editorial highlight or callout panel (customer quotes, feature spotlights)
+### Footer
+- White background, padding 64px top / 48px bottom, max-width 896px
+- 5-column grid: brand block spans 2 columns, then Product / Resources / Company (link list gap 10px)
+- Bottom row: copyright left, legal links right (gap 24px), both `zinc-400` 12px
 
-Background #fbe1d1, text and strokes #5d2a1a, border-radius 24px, no shadow, no border. The warm-on-warm palette creates a kraft-paper effect — these cards should be rare (one per page maximum) to preserve their impact.
+## 5. Layout Principles
 
-### Floating Product Artifact
-**Role:** Hero and section visual elements (region table, activation chart, registration card, AI composer)
+### Spacing System
+- **Base unit**: 4px (Tailwind default); common steps 8 / 12 / 24 / 32 / 56 / 64 / 80 / 128 / 144
+- **Section rhythm** (desktop): 128–144px top padding before major sections; ~48–96px on mobile
+- **Hero**: ~88px below the header
 
-Background #ffffff, border-radius 20px, subtle box-shadow: 0 0 0 1px rgba(4,23,43,0.05), 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1), padding 16px 20px 12px 12px. These are the product UI fragments that float around hero text — they are the only elements with visible shadow, and only at 10% opacity.
+### Containers
+| Width | Use |
+|-------|-----|
+| 1024px (`max-w-5xl`) | Header |
+| 896px (`max-w-4xl`) | Hero, metrics, features, footer |
+| 768px (`max-w-3xl`) | Testimonial |
+| 576px (`max-w-xl`) | Hero subtitle, CTA section |
+| 558px | Hero integration illustration |
 
-### Input / Composer
-**Role:** AI question input field (Ask anything…)
+All containers are centered with a 24px horizontal gutter (`px-6`).
 
-Background #ffffff, border 1px solid #ececec or hairline, border-radius 16px, padding 16px, placeholder text #a3a6af in Sohne 16px. Contains left-side @ and ⓘ icons and a right-side dark circular send button (40px diameter, #17191c fill, white arrow icon).
+### Whitespace Philosophy
+Whitespace is the divider. Prefer a large gap over a border, and a hairline over a card.
 
-### Stat Card with Chart
-**Role:** Data display fragment (Registrations 2.4k, Activation 46.2%)
+### Border Radius Scale
+| Radius | Use |
+|--------|-----|
+| 2px (`rounded-xs`) | Logo tile |
+| 12px (`rounded-xl`) | Buttons, avatar |
 
-White floating artifact surface with a bold metric in Sohne 20px weight 500 #17191c, a delta line (↑ 5.5x vs last week) in Sohne 14px #777b86, and a minimal line or radial chart in #5d2a1a stroke. No axes, no gridlines — the chart is a gestural line, not a data dashboard.
+## 6. Depth & Elevation
 
-### Avatar Bubble
-**Role:** User presence indicator on floating cards (JB, AF initials)
+| Level | Treatment | Use |
+|-------|-----------|-----|
+| 0 | none | Everything by default |
+| 1 | `drop-shadow-[0_1px_1px_rgba(0,0,0,0.05)]` | Primary blue buttons only |
+| Glass | `bg-white/90 backdrop-blur-md` | Sticky header |
 
-Circular, 40px diameter, border-radius 9999px, background tinted (light green for JB, light blue for AF), 2-letter monogram in Sohne weight 500, small directional arrow (cursor pointer) extending from the bubble edge.
-
-### Tag / Category Label
-**Role:** Section or content category markers (Marketing, Finance, Sales)
-
-No background, no border, text in Sohne 14px weight 400 #979799. Intentionally ghost-like — these are typographic tags, not badges. They group without visual weight.
-
-## Do's and Don'ts
+## 7. Do's and Don'ts
 
 ### Do
-- Use Signifier weight 400 at 44/64/90px for all display and heading copy; never substitute a sans-serif at these sizes
-- Use the peach #fbe1d1 card surface at most once per page and only for editorial emphasis — treat it as a rare accent, not a background
-- Set border-radius to 9999px on all buttons and 24px on all content cards; these are the two structural radii of the system
-- Pair every filled pill button (#17191c) with a ghost pill button (#17191c border, transparent fill) as a secondary action on the same row
-- Use Sohne half-step weights (430, 450, 480) for body hierarchy before reaching weight 500 — the scale is finer than standard 400/500/700
-- Set letter-spacing to -0.025em on 90px display, -0.015em on 64/44px headings, and -0.009em on 26/18px Sohne — tighter tracking at larger sizes is the typographic signature
-- Keep the 4px base unit: use 4/8/12/16/20/24px for component padding, and 80px for section gaps
+- Keep the canvas pure white and let whitespace separate sections
+- Use Brand Blue only for the primary action in each group
+- Pair a black medium line with a zinc regular line for hero-style headlines
+- Use Geist Mono uppercase eyebrows to label sections
+- Use top hairline dividers (`zinc-200`) instead of cards for lists
+- Keep controls compact: 12px labels, 12px radius, 16px icons
+- Center the header nav with a 3-column grid
 
 ### Don't
-- Don't use chromatic colors beyond the peach/brown pair — the system is intentionally 97% achromatic; introducing blue, green, or purple will break the editorial restraint
-- Don't use bold (600+) or semibold (500) weights in Signifier — the serif stays at 400 across all sizes, that restraint is the signature
-- Don't apply drop shadows to content cards (Neutral Card or Accent Peach Card) — only floating product artifacts earn elevation
-- Don't use border-radius below 16px on cards or below 9999px on buttons — sharp corners and moderate radii are not part of this system
-- Don't underline inline text links at rest — the arrow suffix (→) carries the link affordance; underlines appear only on hover
-- Don't place the peach #fbe1d1 card on a non-white section background — it needs Paper White or Card Mist beneath it to read as warm-on-neutral
-- Don't use the #5d2a1a Sienna Brown outside peach surfaces — it's the ink for Blush Peach cards and chart strokes, never body text on white
+- Don't add gradients, colored backgrounds, or large shadows
+- Don't wrap features or metrics in cards
+- Don't use blue for text, icons in body copy, or secondary buttons
+- Don't uppercase Geist (sans) text
+- Don't introduce extra accent colors; grays come from the zinc scale
 
-## Elevation
+## 8. Responsive Behavior
 
-- **Floating Product Artifact:** `0 0 0 1px rgba(4,23,43,0.05), 0 20px 25px -5px rgba(0,0,0,0.1), 0 8px 10px -6px rgba(0,0,0,0.1)`
-- **Modal / Overlay Card:** `oklab(0 0 0 / 0.05) 0px 0px 0px 1px, rgba(0,0,0,0.1) 0px 8px 40px 0px`
-- **Dropdown / Popover:** `oklab(0 0 0 / 0.05) 0px 0px 0px 1px, rgba(0,0,0,0.08) 0px 4px 24px 0px`
+| Breakpoint | Changes |
+|------------|---------|
+| Mobile (< 640px) | H1 36px; metrics, features, and footer columns stack (footer 2 columns); legal row stacks under copyright |
+| `sm` (≥ 640px) | H1 48px; metrics and features become 3 columns; footer 5 columns |
+| `md` (≥ 768px) | Header nav links appear; header becomes 3-column grid |
+| `lg` (≥ 1024px) | H1 64px / 64px line-height |
 
-## Surfaces
+Button groups use `flex-wrap` + `justify-center` so they wrap gracefully on narrow screens. Images scale with `w-full h-auto` up to their design width.
 
-- **Canvas** (`#ffffff`) — Default page background; the white paper everything sits on
-- **Card Mist** (`#f2f2f3`) — Quietly nested content blocks, feature cards, tab panels
-- **Section Fog** (`#fafafb`) — Alternating section bands that break up the white canvas without contrast
-- **Accent Blush** (`#fbe1d1`) — Editorial accent cards; the chromatic punctuation of the system
-- **Elevated White** (`#ffffff`) — Floating product UI artifacts (region tables, activation charts, AI composer) that overlap hero/section content with subtle shadow
+## 9. Agent Prompt Guide
 
-## Imagery
+### Quick Reference
+- Background: White `#FFFFFF`
+- Primary CTA: Brand Blue `#2563EB` (`bg-brand`), white text, 12px radius
+- Heading: Black, Geist 500, negative tracking
+- Body: `zinc-600`; muted: `zinc-500`; eyebrow: `zinc-400` Geist Mono uppercase
+- Divider: 1px `zinc-200`
+- Assets: `public/images/landing/` (`hero-integrations.png`, `testimonial-avatar.jpg`, `arrow-right-white.svg`, `arrow-right-black.svg`)
 
-Imagery is product-first, not lifestyle: floating UI fragments (region tables with 5-row data, line charts showing activation over Aug–Nov, radial progress rings, AI input composers) are positioned as cropped screenshots around editorial headlines. No photography, no illustration, no abstract graphics. All product visuals sit on white floating-artifact cards with hairline borders and soft 10% shadows. Avatar circles carry a small directional cursor pointer — a visual motif that signals live interaction. The hero composition is a text-and-UI collage, not a centered headline with a stock photo.
+### Example Prompts
+- "Primary button: `bg-brand` white 12px/500 text, `rounded-xl`, `px-6 py-2.5`, trailing 16px white arrow, `drop-shadow-[0_1px_1px_rgba(0,0,0,0.05)]`."
+- "Section header: Geist Mono 11px uppercase `zinc-400` eyebrow with 0.1em tracking, 30px/500 black H2 with -0.75px tracking, 14px `zinc-600` description."
+- "Feature list: 3-column grid, gap 40px, each item `border-t border-zinc-200 pt-5` with mono number, 14px/600 title, 12px `zinc-600` description, and a black inline arrow link at the bottom."
 
-## Layout
+## 10. Application Screens (Auth & Workspace)
 
-Page model is max-width 1200px centered, with hero sections going near full-bleed but staying within the container. The hero pattern is a centered oversized serif headline with a subhead and pill button pair, surrounded by four floating product artifact cards (region table top-left, registration card right, activation chart bottom-left, AI composer bottom-center) that overlap the white canvas at varied offsets. Sections alternate between Paper White and Card Mist backgrounds to create quiet rhythm without strong contrast. Feature sections use a 2-column text+UI layout with generous 80px vertical gaps. Navigation is a single transparent top bar (no background, no border, no shadow) with logo left, nav links center, and two CTAs (text link + filled pill) right. The overall density is spacious — the page breathes between sections, and content never crowds the edges.
+The same system applies inside the product, with a few additions for dense, data-heavy screens.
 
-## Similar Brands
+### Theme Tokens (`resources/css/app.css`)
+| Token | Value | Use |
+|-------|-------|-----|
+| `canvas` | `#FAFAFA` (zinc-50) | Workspace background behind cards and tables |
+| `paper` | `#FFFFFF` | Cards, sidebar, inputs |
+| `ink` | `#000000` | Primary text |
+| `muted` | `#71717A` (zinc-500) | Secondary text |
+| `line` | `#E4E4E7` (zinc-200) | Borders, dividers, table rules |
+| `accent` / `brand` | `#2563EB` | Primary CTAs, focus outline |
+| `font-sans` | Geist | All UI text |
+| `font-mono` | Geist Mono | Eyebrows, table headers, section labels |
 
-- **Linear** — Same monochrome dark-text-on-white approach with oversized serif-free type and pill-shaped CTAs; Linear's restraint matches Steep's editorial minimalism
-- **Pitch** — Presentation tool that pairs serif display headlines with a warm accent palette and floating UI cards; shares the editorial-product hybrid visual language
-- **Arc** — Browser with a soft warm-toned monochrome interface, generous border-radius on cards, and the same whisper-quiet typography approach
-- **Framer** — Large serif headlines floating over white with minimal chrome and pill controls; shares the magazine-spread page architecture
+### Additions
+- **Containers**: white `paper` surface, 1px `line` border, radius 16px (`rounded-2xl`). No shadows.
+- **Inputs & small surfaces**: radius 12px (`rounded-xl`); icon-only buttons 8px (`rounded-lg`).
+- **Status badges & dots**: the only full-pill (`rounded-full`) shapes left in the UI.
+- **Sidebar**: Roku logo tile at top; active item `bg-zinc-100 text-ink`, hover `bg-zinc-50`.
+- **Section labels / table headers**: `font-mono text-[11px] tracking-[0.1em] text-zinc-400 uppercase` — never prefixed with a colored dot.
+- **Required marker**: `*` in `text-red-500`.
+- **Primary button** (`<x-primary-button>`): `bg-brand` white 14px/500, `rounded-xl`, min-height 44px, trailing white arrow icon.
+- **Auth pages**: white page, centered Roku logo above a bordered white card (max-width 448px).

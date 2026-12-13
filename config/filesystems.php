@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'default' => env('FILESYSTEM_DISK', 'r2'),
+    'default' => env('FILESYSTEM_DISK', 'local'),
 
     /*
     |--------------------------------------------------------------------------
@@ -69,18 +69,23 @@ return [
             'endpoint' => env('R2_ENDPOINT'),
             'use_path_style_endpoint' => true,
             'visibility' => 'private',
-            'stream_reads' => true,
-            // R2 supports a subset of the optional S3 checksum features.
-            'request_checksum_calculation' => 'when_required',
-            'response_checksum_validation' => 'when_required',
-            'http' => [
-                'connect_timeout' => 5,
-                'timeout' => 30,
-            ],
             'throw' => true,
+            'report' => false,
         ],
 
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Intake Disk
+    |--------------------------------------------------------------------------
+    |
+    | Disk that stores uploaded candidate documents (CV PDFs). Use "r2" in
+    | production so files never stay on the application server.
+    |
+    */
+
+    'intake_disk' => env('INTAKE_DISK', 'local'),
 
     /*
     |--------------------------------------------------------------------------

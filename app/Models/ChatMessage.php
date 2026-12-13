@@ -7,32 +7,35 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['chat_session_id', 'role', 'content'])]
+#[Fillable(['conversation_id', 'role', 'content', 'tool_calls', 'candidate_ids'])]
 class ChatMessage extends Model
 {
     /** @use HasFactory<ChatMessageFactory> */
     use HasFactory;
 
-    /** @var list<string> */
-    protected $touches = ['chatSession'];
+    public const ROLE_USER = 'user';
 
-    public function chatSession(): BelongsTo
-    {
-        return $this->belongsTo(ChatSession::class);
-    }
+    public const ROLE_ASSISTANT = 'assistant';
 
-    public function toolExecutionLogs(): HasMany
-    {
-        return $this->hasMany(ToolExecutionLog::class);
-    }
-
-    /** @return array<string, string> */
+    /**
+     * Get the attributes that should be cast.
+     *
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
-            'chat_session_id' => 'integer',
+            'tool_calls' => 'array',
+            'candidate_ids' => 'array',
         ];
+    }
+
+    /**
+     * @return BelongsTo<ChatConversation, $this>
+     */
+    public function conversation(): BelongsTo
+    {
+        return $this->belongsTo(ChatConversation::class, 'conversation_id');
     }
 }
