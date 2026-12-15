@@ -1,4 +1,6 @@
+import './ui';
 import './chat';
+import { icon } from './icons';
 
 const workspaceMenu = document.querySelector('#workspace-menu');
 const openWorkspaceMenu = document.querySelector('[data-open-workspace-menu]');
@@ -65,13 +67,14 @@ document.querySelectorAll('[data-open-dialog]').forEach((trigger) => {
 });
 
 const toastStyles = {
-    success: { classes: 'border-green-700 bg-green-50 text-green-900', icon: '✓', role: 'status' },
-    error: { classes: 'border-red-700 bg-red-50 text-red-900', icon: '!', role: 'alert' },
-    warning: { classes: 'border-amber-700 bg-amber-50 text-amber-900', icon: '!', role: 'status' },
+    success: { classes: 'border-success-line bg-success-bg text-success-fg', role: 'status' },
+    error: { classes: 'border-danger-line bg-danger-bg text-danger-fg', role: 'alert' },
+    warning: { classes: 'border-warning-line bg-warning-bg text-warning-fg', role: 'status' },
 };
 
 /**
  * Shows a toast notification. Reusable from any script: window.toast.success('Saved').
+ * The timer pauses while the pointer is over the toast or a control inside it has focus.
  */
 function showToast(type, message, duration = 5000) {
     const region = document.getElementById('toast-region');
@@ -83,34 +86,73 @@ function showToast(type, message, duration = 5000) {
 
     const toast = document.createElement('div');
     toast.setAttribute('role', style.role);
-    toast.className = `pointer-events-auto flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg transition duration-200 ${style.classes}`;
+    toast.className = `pointer-events-auto relative flex w-full animate-toast-in items-start gap-3 overflow-hidden rounded-xl border px-4 py-3.5 text-sm shadow-pop backdrop-blur transition duration-200 ${style.classes}`;
 
-    const icon = document.createElement('span');
-    icon.setAttribute('aria-hidden', 'true');
-    icon.className = 'font-semibold';
-    icon.textContent = style.icon;
+    const iconWrapper = document.createElement('span');
+    iconWrapper.className = 'mt-px shrink-0';
+    iconWrapper.append(icon(type, 'size-5'));
 
     const text = document.createElement('p');
-    text.className = 'min-w-0 flex-1 wrap-anywhere';
+    text.className = 'min-w-0 flex-1 leading-5 wrap-anywhere';
     text.textContent = message;
 
     const close = document.createElement('button');
     close.type = 'button';
     close.setAttribute('aria-label', 'Dismiss notification');
-    close.className = 'shrink-0 leading-none';
-    close.textContent = '×';
+    close.className = 'flex size-6 shrink-0 items-center justify-center rounded-full opacity-70 transition hover:bg-black/5 hover:opacity-100 dark:hover:bg-white/10';
+    close.append(icon('close', 'size-4'));
+
+    toast.append(iconWrapper, text, close);
+
+    let timer = null;
+    let remaining = duration;
+    let startedAt = 0;
+    let bar = null;
 
     const dismiss = () => {
+        clearTimeout(timer);
         toast.classList.add('opacity-0', 'translate-x-4');
         setTimeout(() => toast.remove(), 200);
     };
 
+    const startTimer = () => {
+        startedAt = Date.now();
+        timer = setTimeout(dismiss, remaining);
+
+        if (bar) {
+            bar.style.transition = `transform ${remaining}ms linear`;
+            bar.style.transform = 'scaleX(0)';
+        }
+    };
+
+    const pauseTimer = () => {
+        clearTimeout(timer);
+        remaining = Math.max(remaining - (Date.now() - startedAt), 1000);
+
+        if (bar) {
+            bar.style.transition = 'none';
+            bar.style.transform = `scaleX(${Math.max(remaining / duration, 0)})`;
+        }
+    };
+
     close.addEventListener('click', dismiss);
-    toast.append(icon, text, close);
+
+    if (duration > 0) {
+        bar = document.createElement('span');
+        bar.className = 'absolute inset-x-0 bottom-0 h-0.5 origin-left bg-current opacity-30';
+        bar.setAttribute('aria-hidden', 'true');
+        toast.append(bar);
+
+        toast.addEventListener('mouseenter', pauseTimer);
+        toast.addEventListener('mouseleave', startTimer);
+        toast.addEventListener('focusin', pauseTimer);
+        toast.addEventListener('focusout', startTimer);
+    }
+
     region.append(toast);
 
     if (duration > 0) {
-        setTimeout(dismiss, duration);
+        requestAnimationFrame(() => requestAnimationFrame(startTimer));
     }
 }
 
@@ -129,7 +171,7 @@ if (toastRegion) {
 document.querySelectorAll('[data-dropzone]').forEach((zone) => {
     const input = zone.querySelector('input[type="file"]');
     const summary = zone.querySelector('[data-dropzone-summary]');
-    const highlight = ['border-ink', 'bg-zinc-50'];
+    const highlight = ['border-brand', 'bg-brand-soft/60'];
     const extensions = input.accept.split(',').map((type) => type.trim().toLowerCase()).filter((type) => type.startsWith('.'));
     const isAllowed = (file) => extensions.length === 0 || extensions.some((extension) => file.name.toLowerCase().endsWith(extension));
 
@@ -220,6 +262,8 @@ if (liveCandidates?.hasAttribute('data-poll')) {
         if (focusedId) {
             document.getElementById(focusedId)?.focus();
         }
+
+        document.dispatchEvent(new CustomEvent('candidates:updated'));
 
         if (fresh.hasAttribute('data-poll')) {
             setTimeout(refreshCandidates, 3000);

@@ -1,3 +1,5 @@
+import { icon } from './icons';
+
 const element = (tag, className, text) => {
     const node = document.createElement(tag);
     node.className = className;
@@ -19,8 +21,27 @@ const growTextarea = (textarea) => {
 /**
  * Enter sends, Shift+Enter inserts a new line, and the box grows with its text.
  */
+const updateCounter = (textarea) => {
+    const counter = textarea.closest('form')?.querySelector('[data-chat-counter]');
+
+    if (!counter) {
+        return;
+    }
+
+    const max = Number.parseInt(counter.dataset.max, 10);
+    const length = textarea.value.length;
+
+    counter.hidden = !(max > 0 && length >= max * 0.7);
+    counter.textContent = `${length.toLocaleString('en-US')} / ${max.toLocaleString('en-US')}`;
+    counter.classList.toggle('text-warning-fg', length >= max * 0.9);
+    counter.classList.toggle('text-muted', length < max * 0.9);
+};
+
 document.querySelectorAll('[data-chat-input]').forEach((textarea) => {
-    textarea.addEventListener('input', () => growTextarea(textarea));
+    textarea.addEventListener('input', () => {
+        growTextarea(textarea);
+        updateCounter(textarea);
+    });
     textarea.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
             event.preventDefault();
@@ -28,6 +49,7 @@ document.querySelectorAll('[data-chat-input]').forEach((textarea) => {
         }
     });
     growTextarea(textarea);
+    updateCounter(textarea);
 });
 
 document.querySelectorAll('[data-chat-example]').forEach((button) => {
@@ -37,6 +59,7 @@ document.querySelectorAll('[data-chat-example]').forEach((button) => {
         if (textarea && !textarea.disabled) {
             textarea.value = button.dataset.chatExample;
             growTextarea(textarea);
+            updateCounter(textarea);
             textarea.focus();
         }
     });
@@ -56,7 +79,7 @@ const appendInline = (parent, text) => {
             if (/^\*\*[^*]+\*\*$/.test(part)) {
                 parent.append(element('strong', 'font-semibold', part.slice(2, -2)));
             } else if (/^`[^`]+`$/.test(part)) {
-                parent.append(element('code', 'rounded bg-zinc-100 px-1.5 py-0.5 text-sm', part.slice(1, -1)));
+                parent.append(element('code', 'rounded-md bg-fill px-1.5 py-0.5 font-mono text-[0.9em]', part.slice(1, -1)));
             } else if (/^\*[^*\s][^*]*\*$/.test(part)) {
                 parent.append(element('em', 'italic', part.slice(1, -1)));
             } else if (part !== '') {
@@ -75,7 +98,7 @@ const isTableRow = (line) => /^\s*\|.*\|?\s*$/.test(line ?? '') && (line ?? '').
 const buildTable = (header, rows) => {
     const wrapper = element('div', 'overflow-x-auto rounded-xl border border-line');
     const table = element('table', 'w-full border-collapse text-left text-sm');
-    const head = element('tr', 'bg-canvas');
+    const head = element('tr', 'bg-fill');
 
     header.forEach((cell) => {
         const th = element('th', 'px-3 py-2 font-medium whitespace-nowrap');
@@ -158,7 +181,7 @@ const renderMarkdown = (target, source) => {
         list = null;
 
         if (/^\s*([-*_])\1{2,}\s*$/.test(line)) {
-            target.append(element('hr', 'border-line'));
+            target.append(element('hr', 'border-line my-1'));
         } else if (/^#{1,6}\s+/.test(line)) {
             const heading = element('p', 'pt-1 text-lg font-semibold');
             appendInline(heading, line.replace(/^#{1,6}\s+/, ''));
@@ -243,8 +266,8 @@ if (root) {
 
     const addMessage = (role) => {
         if (role === 'user') {
-            const row = element('div', 'flex justify-end');
-            const bubble = element('div', 'max-w-[85%] rounded-3xl bg-zinc-100 px-5 py-3 text-base whitespace-pre-wrap wrap-anywhere');
+            const row = element('div', 'flex animate-fade-up justify-end');
+            const bubble = element('div', 'max-w-[85%] rounded-3xl rounded-br-lg bg-ink px-5 py-3 text-base text-paper whitespace-pre-wrap wrap-anywhere');
 
             row.append(bubble);
             list.append(row);
@@ -252,19 +275,21 @@ if (root) {
             return { bubble, cards: null };
         }
 
-        const row = element('div', 'flex gap-4');
-        const avatar = element('span', 'flex size-8 shrink-0 items-center justify-center rounded-full bg-black text-xs font-bold text-white', 'R');
+        const row = element('div', 'flex animate-fade-up gap-4');
+        row.dataset.chatRow = '';
+        const avatar = element('span', 'flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-paper', 'R');
         avatar.setAttribute('aria-hidden', 'true');
 
         const body = element('div', 'flex min-w-0 flex-1 flex-col gap-4');
         const bubble = element('div', 'flex flex-col gap-3 text-base leading-relaxed wrap-anywhere');
         const cards = element('div', 'flex flex-col gap-2');
+        const actions = element('div', 'flex items-center gap-1');
 
-        body.append(bubble, cards);
+        body.append(bubble, cards, actions);
         row.append(avatar, body);
         list.append(row);
 
-        return { bubble, cards };
+        return { bubble, cards, actions };
     };
 
     const showThinking = (bubble, label = 'Thinking…') => {
@@ -272,7 +297,7 @@ if (root) {
         dots.setAttribute('role', 'status');
 
         [0, 150, 300].forEach((delay) => {
-            const dot = element('span', 'size-2 animate-bounce rounded-full bg-zinc-400');
+            const dot = element('span', 'size-2 animate-bounce rounded-full bg-brand/70');
             dot.style.animationDelay = `${delay}ms`;
             dots.append(dot);
         });
@@ -281,32 +306,75 @@ if (root) {
         bubble.replaceChildren(dots);
     };
 
+    const initials = (name) => (name.match(/[\p{L}\p{N}]+/gu) ?? ['?']).slice(0, 2).map((word) => word[0].toUpperCase()).join('');
+
+    const hue = (name) => [...name].reduce((total, character) => (total * 31 + character.charCodeAt(0)) % 360, 7);
+
+    const scoreStyle = (score) => {
+        if (score === null) {
+            return 'bg-fill text-muted';
+        }
+
+        return score >= 75 ? 'bg-success-bg text-success-fg' : score >= 50 ? 'bg-warning-bg text-warning-fg' : 'bg-danger-bg text-danger-fg';
+    };
+
     const addCards = (container, candidates) => {
         container.replaceChildren();
 
         candidates.forEach((candidate) => {
-            const card = element('a', 'flex flex-col gap-2 rounded-2xl border border-line bg-paper p-4 transition hover:border-zinc-400');
+            const card = element('a', 'card card-hover group flex animate-fade-up flex-col gap-3 p-4');
             card.href = candidate.url;
 
-            const head = element('div', 'flex flex-wrap items-center justify-between gap-2');
-            head.append(element('span', 'font-medium wrap-anywhere', candidate.name));
-            head.append(element('span', 'rounded-full bg-canvas px-3 py-1 text-xs', candidate.score === null ? 'Not screened' : `Score ${candidate.score}`));
-            card.append(head);
+            const head = element('div', 'flex items-center gap-3');
+            const avatar = element('span', 'avatar size-9 text-xs', initials(candidate.name));
+            avatar.style.setProperty('--h', String(hue(candidate.name)));
+            avatar.setAttribute('aria-hidden', 'true');
+
+            const who = element('div', 'flex min-w-0 flex-1 flex-col');
+            who.append(element('span', 'truncate font-medium transition-colors group-hover:text-brand-fg', candidate.name));
 
             const meta = [candidate.job, candidate.recommendation?.replace('_', ' ')].filter(Boolean).join(' · ');
 
             if (meta) {
-                card.append(element('p', 'text-xs text-muted capitalize', meta));
+                who.append(element('span', 'truncate text-xs text-muted capitalize', meta));
             }
+
+            head.append(avatar, who);
+            head.append(element('span', `rounded-full px-3 py-1 text-xs font-medium whitespace-nowrap ${scoreStyle(candidate.score)}`, candidate.score === null ? 'Not screened' : `Score ${candidate.score}`));
+            card.append(head);
 
             if (candidate.matched_skills.length > 0) {
                 const skills = element('div', 'flex flex-wrap gap-1.5');
-                candidate.matched_skills.slice(0, 6).forEach((skill) => skills.append(element('span', 'rounded-full bg-zinc-100 px-2.5 py-1 text-xs text-muted', skill)));
+                candidate.matched_skills.slice(0, 6).forEach((skill) => skills.append(element('span', 'rounded-full bg-fill px-2.5 py-1 text-xs text-muted', skill)));
                 card.append(skills);
             }
 
             container.append(card);
         });
+    };
+
+    const addCopyButton = (actions, getText) => {
+        actions.replaceChildren();
+
+        const button = element('button', 'inline-flex min-h-8 items-center gap-1.5 rounded-lg px-2.5 text-xs text-muted transition hover:bg-fill hover:text-ink');
+        button.type = 'button';
+        button.setAttribute('aria-label', 'Copy answer');
+        button.append(icon('copy', 'size-3.5'), element('span', '', 'Copy'));
+
+        button.addEventListener('click', async () => {
+            try {
+                await navigator.clipboard.writeText(getText());
+            } catch (error) {
+                window.toast?.error('Copying is not available in this browser.');
+
+                return;
+            }
+
+            button.replaceChildren(icon('check', 'size-3.5 text-success'), element('span', '', 'Copied'));
+            setTimeout(() => button.replaceChildren(icon('copy', 'size-3.5'), element('span', '', 'Copy')), 1800);
+        });
+
+        actions.append(button);
     };
 
     const parseEvents = (buffer) => {
@@ -397,8 +465,12 @@ if (root) {
 
                 scrollToEnd();
             }
+
+            if (text !== '') {
+                addCopyButton(answer.actions, () => text);
+            }
         } catch (error) {
-            answer.bubble.closest('.flex.gap-4').remove();
+            answer.bubble.closest('[data-chat-row]').remove();
             window.toast?.error(error.message);
         } finally {
             setBusy(false);
@@ -407,13 +479,14 @@ if (root) {
     };
 
     JSON.parse(document.getElementById('chat-history')?.textContent ?? '[]').forEach((message) => {
-        const { bubble, cards } = addMessage(message.role);
+        const { bubble, cards, actions } = addMessage(message.role);
 
         if (message.role === 'user') {
             bubble.textContent = message.content;
         } else {
             renderMarkdown(bubble, message.content);
             addCards(cards, message.candidates ?? []);
+            addCopyButton(actions, () => message.content);
         }
     });
 
@@ -430,6 +503,7 @@ if (root) {
 
         input.value = '';
         growTextarea(input);
+        updateCounter(input);
         send(message);
     });
 

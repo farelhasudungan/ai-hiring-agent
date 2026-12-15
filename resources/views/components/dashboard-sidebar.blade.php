@@ -1,50 +1,50 @@
 @props(['user'])
 
-<div class="flex min-h-full flex-col gap-10 p-6">
-    <a href="{{ route('dashboard') }}" class="flex min-h-12 items-center gap-3 px-4" aria-label="Roku workspace">
-        <span class="flex size-6 shrink-0 items-center justify-center rounded-xs bg-black text-[15px] leading-[15px] font-bold text-white" aria-hidden="true">R</span>
+@php
+    $items = [
+        ['route' => 'dashboard', 'pattern' => 'dashboard', 'label' => 'Overview', 'icon' => 'layout-dashboard', 'needsCompany' => false],
+        ['route' => 'job-postings.index', 'pattern' => 'job-postings.*', 'label' => 'Job postings', 'icon' => 'briefcase', 'needsCompany' => true],
+        ['route' => 'chat.index', 'pattern' => 'chat.*', 'label' => 'Find candidates', 'icon' => 'message-square', 'needsCompany' => true],
+        ['route' => 'settings.ai.edit', 'pattern' => 'settings.ai.*', 'label' => 'AI settings', 'icon' => 'sparkles', 'needsCompany' => true],
+    ];
+@endphp
+
+<div class="flex min-h-full flex-col gap-8 p-5">
+    <a href="{{ route('dashboard') }}" class="group flex min-h-12 items-center gap-3 rounded-xl px-3" aria-label="Roku workspace">
+        <span class="flex size-6 shrink-0 items-center justify-center rounded-xs bg-ink text-[15px] leading-[15px] font-bold text-paper transition duration-300 group-hover:-rotate-6 group-hover:scale-110" aria-hidden="true">R</span>
         <span class="text-sm leading-5 font-semibold tracking-[-0.35px]">Roku<span class="block text-xs font-normal tracking-normal text-muted">Your hiring workspace</span></span>
     </a>
 
-    <nav aria-label="Workspace navigation" class="flex flex-col gap-2">
-        <p class="px-4 pb-2 font-mono text-[11px] tracking-[0.1em] text-zinc-400 uppercase">Workspace</p>
-        <a href="{{ route('dashboard') }}" @if (request()->routeIs('dashboard')) aria-current="page" @endif
-            @class(['flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-medium transition', 'bg-zinc-100 text-ink' => request()->routeIs('dashboard'), 'text-muted hover:bg-zinc-50 hover:text-ink' => ! request()->routeIs('dashboard')])>
-            <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
-            Overview
-        </a>
-        @if ($user->company_id)
-            <a href="{{ route('job-postings.index') }}" @if (request()->routeIs('job-postings.*')) aria-current="page" @endif
-                @class(['flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-medium transition', 'bg-zinc-100 text-ink' => request()->routeIs('job-postings.*'), 'text-muted hover:bg-zinc-50 hover:text-ink' => ! request()->routeIs('job-postings.*')])>
-                <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
-                Job postings
+    <nav aria-label="Workspace navigation" class="flex flex-col gap-1">
+        <p class="eyebrow px-3.5 pb-2">Workspace</p>
+        @foreach ($items as $item)
+            @continue($item['needsCompany'] && ! $user->company_id)
+            @php($active = request()->routeIs($item['pattern']))
+            <a href="{{ route($item['route']) }}" @if ($active) aria-current="page" @endif
+                @class(['group relative flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-medium transition-colors duration-200', 'bg-fill text-ink' => $active, 'text-muted hover:bg-fill/70 hover:text-ink' => ! $active])>
+                @if ($active)
+                    <span class="absolute inset-y-2.5 left-0 w-[3px] rounded-r-full bg-brand" aria-hidden="true"></span>
+                @endif
+                <x-icon :name="$item['icon']" class="size-[18px] transition duration-200 group-hover:scale-110 {{ $active ? 'text-brand-fg' : '' }}" />
+                {{ $item['label'] }}
             </a>
-            <a href="{{ route('chat.index') }}" @if (request()->routeIs('chat.*')) aria-current="page" @endif
-                @class(['flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-medium transition', 'bg-zinc-100 text-ink' => request()->routeIs('chat.*'), 'text-muted hover:bg-zinc-50 hover:text-ink' => ! request()->routeIs('chat.*')])>
-                <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" stroke-linejoin="round"/></svg>
-                Find candidates
-            </a>
-            <a href="{{ route('settings.ai.edit') }}" @if (request()->routeIs('settings.ai.*')) aria-current="page" @endif
-                @class(['flex min-h-12 items-center gap-3 rounded-xl px-4 text-sm font-medium transition', 'bg-zinc-100 text-ink' => request()->routeIs('settings.ai.*'), 'text-muted hover:bg-zinc-50 hover:text-ink' => ! request()->routeIs('settings.ai.*')])>
-                <svg class="size-5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8L12 3zM18 15l.8 2.2L21 18l-2.2.8L18 21l-.8-2.2L15 18l2.2-.8L18 15z" stroke-linejoin="round"/></svg>
-                AI settings
-            </a>
-        @endif
+        @endforeach
     </nav>
 
-    <div class="mt-auto flex flex-col gap-6">
-        <div class="flex flex-col gap-4 border-t border-line/60 pt-6">
-            <div class="flex min-w-0 items-center gap-3">
-                <span class="flex size-10 shrink-0 items-center justify-center rounded-full bg-canvas text-sm font-medium" aria-hidden="true">{{ mb_strtoupper(mb_substr($user->name, 0, 1)) }}</span>
-                <div class="min-w-0">
-                    <p class="truncate text-sm font-medium">{{ $user->name }}</p>
-                    <p class="truncate text-xs text-muted">{{ $user->email }}</p>
-                </div>
+    <div class="mt-auto flex flex-col gap-3 border-t border-line pt-5">
+        <div class="flex min-w-0 items-center gap-3 rounded-xl p-2">
+            <x-avatar :name="$user->name" />
+            <div class="min-w-0">
+                <p class="truncate text-sm font-medium">{{ $user->name }}</p>
+                <p class="truncate text-xs text-muted">{{ $user->email }}</p>
             </div>
-            <form action="{{ route('logout') }}" method="POST">
-                @csrf
-                <button type="submit" class="flex min-h-11 w-full items-center justify-between rounded-xl px-4 text-sm text-muted transition hover:bg-zinc-50 hover:text-ink">Log out <span aria-hidden="true">↗</span></button>
-            </form>
         </div>
+        <form action="{{ route('logout') }}" method="POST">
+            @csrf
+            <button type="submit" class="group flex min-h-11 w-full items-center gap-3 rounded-xl px-3.5 text-sm text-muted transition hover:bg-fill hover:text-ink">
+                <x-icon name="log-out" class="size-[18px] transition-transform duration-200 group-hover:translate-x-0.5" />
+                Log out
+            </button>
+        </form>
     </div>
 </div>
