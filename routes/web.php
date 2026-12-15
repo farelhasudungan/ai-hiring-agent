@@ -5,6 +5,8 @@ use App\Http\Controllers\CandidateController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\GoogleFormConnectionController;
+use App\Http\Controllers\GoogleFormWebhookController;
 use App\Http\Controllers\JobPostingController;
 use App\Http\Controllers\PdfIntakeController;
 use App\Http\Controllers\RegistrationController;
@@ -17,6 +19,8 @@ use Illuminate\View\View;
 Route::get('/', function (): View {
     return view('welcome');
 })->name('home');
+
+Route::post('/webhooks/google-form', [GoogleFormWebhookController::class, 'store'])->middleware('throttle:google-form-webhook')->name('webhooks.google-form');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [SessionController::class, 'create'])->name('login');
@@ -37,6 +41,8 @@ Route::middleware('auth')->group(function (): void {
     Route::post('/settings/ai/test', [AiSettingController::class, 'test'])->middleware('throttle:ai-connection-test')->name('settings.ai.test');
     Route::post('job-postings/{jobPosting}/intake/pdf', [PdfIntakeController::class, 'store'])->name('job-postings.intake.pdf');
     Route::post('job-postings/{jobPosting}/intake/sheet', [SheetIntakeController::class, 'store'])->name('job-postings.intake.sheet');
+    Route::post('job-postings/{jobPosting}/google-form', [GoogleFormConnectionController::class, 'store'])->name('job-postings.google-form.store');
+    Route::delete('job-postings/{jobPosting}/google-form', [GoogleFormConnectionController::class, 'destroy'])->name('job-postings.google-form.destroy');
     Route::get('job-postings/{jobPosting}/candidates/{application}', [CandidateController::class, 'show'])->scopeBindings()->name('job-postings.candidates.show');
     Route::patch('job-postings/{jobPosting}/candidates/{application}/decision', [CandidateController::class, 'updateDecision'])->scopeBindings()->name('job-postings.candidates.decision');
     Route::get('job-postings/{jobPosting}/candidates/{application}/documents/{document}', [CandidateController::class, 'document'])->scopeBindings()->name('job-postings.candidates.documents.show');

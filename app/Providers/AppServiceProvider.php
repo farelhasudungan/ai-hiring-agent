@@ -34,5 +34,10 @@ class AppServiceProvider extends ServiceProvider
         RateLimiter::for('ai-chat', fn (Request $request): Limit => Limit::perMinute(20)->by((string) $request->user()?->id));
 
         RateLimiter::for('registration', fn (Request $request): Limit => Limit::perMinute(5)->by($request->ip()));
+
+        RateLimiter::for('google-form-webhook', fn (Request $request): array => [
+            Limit::perMinute(120)->by('token:'.hash('sha256', (string) $request->bearerToken())),
+            Limit::perMinute(600)->by('ip:'.$request->ip()),
+        ]);
     }
 }

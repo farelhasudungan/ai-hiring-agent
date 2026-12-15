@@ -64,6 +64,24 @@ document.querySelectorAll('[data-open-dialog]').forEach((trigger) => {
     }
 });
 
+document.querySelectorAll('[data-copy]').forEach((button) => {
+    const source = document.getElementById(button.dataset.copy);
+
+    if (!source) {
+        return;
+    }
+
+    button.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(source.value);
+            showToast('success', 'Copied to the clipboard.');
+        } catch {
+            source.select();
+            showToast('warning', 'Press Ctrl+C to copy the selected text.');
+        }
+    });
+});
+
 const toastStyles = {
     success: { classes: 'border-green-700 bg-green-50 text-green-900', icon: '✓', role: 'status' },
     error: { classes: 'border-red-700 bg-red-50 text-red-900', icon: '!', role: 'alert' },

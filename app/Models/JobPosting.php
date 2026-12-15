@@ -4,10 +4,12 @@ namespace App\Models;
 
 use Database\Factories\JobPostingFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'company_id',
@@ -21,6 +23,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'nice_to_have',
     'min_experience_years',
 ])]
+#[Hidden(['google_form_token_hash'])]
 class JobPosting extends Model
 {
     /** @use HasFactory<JobPostingFactory> */
@@ -80,5 +83,40 @@ class JobPosting extends Model
     public function aiScreenings(): HasMany
     {
         return $this->hasMany(AiScreening::class, 'job_id');
+    }
+
+    /**
+     * Find the posting a Google Form sends its responses to with this token.
+     */
+    public static function findByGoogleFormToken(?string $token): ?self
+    {
+        if ($token === null || $token === '') {
+            return null;
+        }
+
+        return self::query()->where('google_form_token_hash', hash('sha256', $token))->first();
+    }
+
+    /**
+     * Give the posting a new Google Form token, which replaces any earlier one.
+     *
+     * Only a hash is stored, so the returned token can be shown once and never again.
+     */
+    public function connectGoogleForm(): string
+    {
+        $token = Str::random(48);
+        $this->forceFill(['google_form_token_hash' => hash('sha256', $token)])->save();
+
+        return $token;
+    }
+
+    public function disconnectGoogleForm(): void
+    {
+        $this->forceFill(['google_form_token_hash' => null])->save();
+    }
+
+    public function hasGoogleForm(): bool
+    {
+        return $this->google_form_token_hash !== null;
     }
 }
