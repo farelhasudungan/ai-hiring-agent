@@ -105,6 +105,8 @@
 
                 <p class="text-xs text-muted">AI output is a recommendation only. The hiring decision stays with you.</p>
             </section>
+        @elseif ($application->status === 'analyzing')
+            <p role="status" class="rounded-2xl border border-line p-6 text-sm text-muted">AI screening is running.@if ($screening->status === 'failed') The last attempt did not work ({{ $screening->error_message ?? 'unknown error' }}). It will be tried again automatically.@endif</p>
         @else
             <p role="alert" class="rounded-2xl border border-red-700 p-6 text-sm text-red-800">The last AI screening failed: {{ $screening->error_message ?? 'unknown error' }}</p>
         @endif

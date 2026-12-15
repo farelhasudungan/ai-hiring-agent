@@ -21,9 +21,10 @@ class GeminiProvider extends HttpAiProvider
         );
 
         $text = collect(data_get($body, 'candidates.0.content.parts', []))->pluck('text')->implode('');
+        $truncated = data_get($body, 'candidates.0.finishReason') === 'MAX_TOKENS';
 
         if (trim($text) === '') {
-            throw AiProviderException::emptyResponse();
+            throw $truncated ? AiProviderException::tokenLimitReached() : AiProviderException::emptyResponse();
         }
 
         return new AiResponse(
@@ -31,6 +32,7 @@ class GeminiProvider extends HttpAiProvider
             model: $model,
             inputTokens: data_get($body, 'usageMetadata.promptTokenCount'),
             outputTokens: data_get($body, 'usageMetadata.candidatesTokenCount'),
+            truncated: $truncated,
         );
     }
 

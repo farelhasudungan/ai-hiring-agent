@@ -27,6 +27,15 @@ class AiProviderException extends RuntimeException
         return new EmptyAiResponseException('The provider returned an empty response.');
     }
 
+    /**
+     * The vendor stopped at the token limit before any answer text, which
+     * reasoning models do when they spend the whole budget thinking.
+     */
+    public static function tokenLimitReached(): EmptyAiResponseException
+    {
+        return new EmptyAiResponseException('The AI used its whole token limit before it wrote an answer.');
+    }
+
     public static function unreachable(): self
     {
         return new self('Could not reach the provider. Check your connection and try again.');

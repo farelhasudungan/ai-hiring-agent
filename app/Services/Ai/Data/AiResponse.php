@@ -9,5 +9,6 @@ final readonly class AiResponse
         public string $model,
         public ?int $inputTokens = null,
         public ?int $outputTokens = null,
+        public bool $truncated = false,
     ) {}
 }

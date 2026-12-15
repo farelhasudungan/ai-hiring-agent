@@ -20,9 +20,10 @@ class OpenAiProvider extends HttpAiProvider
         );
 
         $text = data_get($body, 'choices.0.message.content');
+        $truncated = data_get($body, 'choices.0.finish_reason') === 'length';
 
         if (! is_string($text) || trim($text) === '') {
-            throw AiProviderException::emptyResponse();
+            throw $truncated ? AiProviderException::tokenLimitReached() : AiProviderException::emptyResponse();
         }
 
         return new AiResponse(
@@ -30,6 +31,7 @@ class OpenAiProvider extends HttpAiProvider
             model: (string) data_get($body, 'model', $model),
             inputTokens: data_get($body, 'usage.prompt_tokens'),
             outputTokens: data_get($body, 'usage.completion_tokens'),
+            truncated: $truncated,
         );
     }
 
