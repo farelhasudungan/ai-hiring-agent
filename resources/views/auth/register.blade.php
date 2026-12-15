@@ -7,8 +7,8 @@
         <x-form-input name="password" label="Password" type="password" autocomplete="new-password" hint="Use at least 8 characters." minlength="8" maxlength="72" required />
         <x-form-input name="password_confirmation" label="Confirm password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required />
 
-        <x-primary-button class="mt-1">Create account</x-primary-button>
+        <x-primary-button class="mt-1 w-full">Create account</x-primary-button>
     </form>
 
-    <p class="text-center text-sm text-muted">Already part of the team? <a href="{{ route('login') }}" class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4">Log in</a></p>
+    <p class="text-center text-sm text-muted">Already part of the team? <a href="{{ route('login') }}" class="inline-flex min-h-11 items-center font-medium text-ink underline underline-offset-4 transition hover:text-brand-fg">Log in</a></p>
 </x-auth-layout>

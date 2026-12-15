@@ -13,86 +13,96 @@
 @endphp
 
 <x-dashboard-layout title="AI settings">
-    <section class="flex w-full flex-col gap-8 rounded-2xl bg-paper p-6 sm:p-10" aria-labelledby="ai-settings-heading">
-        <div class="flex flex-col gap-3">
-            <p class="font-mono text-[11px] tracking-[0.1em] text-zinc-400 uppercase">Settings</p>
-            <h1 id="ai-settings-heading" class="text-3xl leading-tight font-medium tracking-tight">AI providers</h1>
-            <p class="max-w-xl text-sm leading-relaxed text-muted">Add one or more AI providers. If one fails, the next one is used automatically. Requests use your own API keys, which are stored encrypted and never shown again.</p>
+    <section class="mx-auto flex w-full max-w-4xl flex-col gap-8" aria-labelledby="ai-settings-heading">
+        <x-page-header id="ai-settings-heading" title="AI providers" eyebrow="Settings" />
+
+        <div class="flex items-start gap-3 rounded-2xl border border-line bg-paper p-5 text-sm leading-relaxed text-muted">
+            <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-fg"><x-icon name="shield-check" class="size-5" /></span>
+            <p class="max-w-2xl pt-1.5">Add one or more AI providers. If one fails, the next one is used automatically. Requests use your own API keys, which are stored encrypted and never shown again.</p>
         </div>
 
         @if ($showForm)
-            <form action="{{ route('settings.ai.update') }}" method="POST" class="flex flex-col gap-8">
+            <form action="{{ route('settings.ai.update') }}" method="POST" class="card flex flex-col gap-8 p-6 sm:p-8">
                 @csrf
                 @if ($setting)<input type="hidden" name="setting" value="{{ $setting->id }}">@endif
 
                 <div class="flex flex-col gap-6">
                     <div class="flex flex-col gap-2">
-                        <label for="provider" class="flex items-center gap-2 text-sm font-medium">Provider <span class="text-red-500" aria-hidden="true">*</span></label>
-                        <select id="provider" name="provider" required aria-invalid="{{ $errors->has('provider') ? 'true' : 'false' }}" class="min-h-14 w-full rounded-xl border bg-paper px-5 py-3 text-base {{ $errors->has('provider') ? 'border-red-700' : 'border-line' }}">
+                        <label for="provider" class="flex items-center gap-2 text-sm font-medium">Provider <span class="text-danger" aria-hidden="true">*</span></label>
+                        <select id="provider" name="provider" required aria-invalid="{{ $errors->has('provider') ? 'true' : 'false' }}" class="field min-h-12">
                             <option value="" @selected(! $selectedProvider) disabled>Select a provider</option>
                             @foreach ($providers as $key => $provider)
                                 <option value="{{ $key }}" @selected($selectedProvider === $key)>{{ $provider['label'] }}</option>
                             @endforeach
                         </select>
-                        @error('provider')<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@enderror
+                        @error('provider')<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@enderror
                     </div>
 
                     <div class="relative flex flex-col gap-2">
-                        <span id="model-label" class="flex items-center gap-2 text-sm font-medium">Model <span class="text-red-500" aria-hidden="true">*</span></span>
+                        <span id="model-label" class="flex items-center gap-2 text-sm font-medium">Model <span class="text-danger" aria-hidden="true">*</span></span>
                         <input type="hidden" id="model" name="model" value="{{ $selectedModel }}">
-                        <button type="button" id="model-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-list" aria-labelledby="model-label model-button" aria-invalid="{{ $errors->has('model') ? 'true' : 'false' }}" class="flex min-h-14 w-full items-center justify-between gap-4 rounded-xl border bg-paper px-5 py-3 text-left text-base {{ $errors->has('model') ? 'border-red-700' : 'border-line' }}">
+                        <button type="button" id="model-button" aria-haspopup="listbox" aria-expanded="false" aria-controls="model-list" aria-labelledby="model-label model-button" aria-invalid="{{ $errors->has('model') ? 'true' : 'false' }}" class="field group flex min-h-12 items-center justify-between gap-4 text-left disabled:cursor-wait disabled:opacity-60">
                             <span id="model-value" class="truncate">{{ $selectedModel ?: 'Select a provider first' }}</span>
-                            <svg class="size-4 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                            <x-icon name="chevron-down" class="size-4 shrink-0 text-muted transition-transform duration-200 group-aria-expanded:rotate-180" />
                         </button>
-                        <div id="model-panel" hidden class="absolute top-full right-0 left-0 z-20 mt-2 overflow-hidden rounded-xl border border-line bg-paper shadow-lg">
+                        <div id="model-panel" hidden class="absolute top-full right-0 left-0 z-20 mt-2 origin-top animate-scale-in overflow-hidden rounded-xl border border-line bg-paper shadow-pop">
                             <p id="model-query" class="border-b border-line/60 px-5 py-2 font-mono text-xs text-muted" hidden></p>
                             <ul id="model-list" role="listbox" aria-labelledby="model-label" tabindex="-1" class="max-h-72 overflow-y-auto py-2"></ul>
                         </div>
                         <p id="models-status" role="status" class="text-xs text-muted">Models are loaded from your provider. Open the list and start typing to filter.</p>
-                        @error('model')<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@enderror
+                        @error('model')<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@enderror
                     </div>
 
                     <div class="flex flex-col gap-2">
-                        <label for="api_key" class="flex items-center gap-2 text-sm font-medium">API key <span class="text-red-500" aria-hidden="true">*</span></label>
-                        <input id="api_key" name="api_key" type="password" value="{{ $retainedKey ?? ($setting ? $keyMask : '') }}" autocomplete="off" maxlength="500" @required(! $setting) aria-invalid="{{ $errors->has('api_key') ? 'true' : 'false' }}" aria-describedby="api_key-hint" class="min-h-14 w-full rounded-xl border bg-paper px-5 py-3 text-base {{ $errors->has('api_key') ? 'border-red-700' : 'border-line' }}">
+                        <label for="api_key" class="flex items-center gap-2 text-sm font-medium">API key <span class="text-danger" aria-hidden="true">*</span></label>
+                        <div class="relative">
+                            <input id="api_key" name="api_key" type="password" value="{{ $retainedKey ?? ($setting ? $keyMask : '') }}" autocomplete="off" maxlength="500" @required(! $setting) aria-invalid="{{ $errors->has('api_key') ? 'true' : 'false' }}" aria-describedby="api_key-hint" class="field min-h-12 pr-12">
+                            <button type="button" data-password-toggle aria-label="Show API key" aria-pressed="false" class="group absolute inset-y-0 right-1 my-auto flex size-10 items-center justify-center rounded-lg text-muted transition hover:text-ink">
+                                <x-icon name="eye" class="size-[18px] group-aria-pressed:hidden" />
+                                <x-icon name="eye-off" class="hidden size-[18px] group-aria-pressed:block" />
+                            </button>
+                        </div>
                         <p id="api_key-hint" class="text-xs text-muted">{{ $setting ? 'Your key is saved and encrypted. Click the field to replace it.' : 'Paste the key from your provider dashboard.' }}</p>
-                        @error('api_key')<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@enderror
+                        @error('api_key')<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@enderror
                     </div>
                 </div>
 
-                <div class="flex flex-col gap-6">
+                <div class="flex flex-col gap-6 border-t border-line pt-6">
                     <div class="flex flex-wrap items-center gap-3">
                         @php $connected = session('connection_status'); @endphp
-                        <button type="submit" formaction="{{ route('settings.ai.test') }}" class="inline-flex min-h-11 items-center gap-2 rounded-xl border px-6 text-sm font-medium transition {{ $connected ? 'border-green-700 bg-green-50 text-green-800 hover:bg-green-100' : 'border-line hover:bg-zinc-50' }}">
-                            @if ($connected)<span aria-hidden="true">✓</span>@endif
-                            Test connection
-                        </button>
+                        <x-button type="submit" variant="secondary" :formaction="route('settings.ai.test')" :leading="$connected ? 'check-circle' : 'zap'">Test connection</x-button>
                         @if ($connected)
-                            <p role="status" class="text-sm font-medium text-green-800">{{ $connected }}</p>
+                            <p role="status" class="inline-flex animate-fade-in items-center gap-1.5 rounded-full bg-success-bg px-3 py-1.5 text-sm font-medium text-success-fg"><x-icon name="check-circle" class="size-4" />{{ $connected }}</p>
                         @endif
                     </div>
                     <div class="flex flex-wrap items-center justify-between gap-4">
-                        <a href="{{ route('settings.ai.edit') }}" class="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4">Cancel</a>
+                        <a href="{{ route('settings.ai.edit') }}" class="inline-flex min-h-11 items-center text-sm text-muted underline underline-offset-4 transition hover:text-ink">Cancel</a>
                         <x-primary-button>Save settings</x-primary-button>
                     </div>
                 </div>
             </form>
         @else
             @if ($settings->isNotEmpty())
-                <ol class="flex flex-col gap-3">
+                <ol class="stagger flex flex-col gap-3">
                     @foreach ($settings as $item)
-                        <li class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line p-5">
-                            <div class="flex min-w-0 flex-col gap-1">
-                                <p class="text-sm font-medium wrap-anywhere">{{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}</p>
-                                <p class="text-xs text-muted">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }} · API key {{ $canManage ? $keyMask : 'saved' }}</p>
+                        <li class="card card-hover flex animate-fade-up flex-wrap items-center justify-between gap-4 p-5">
+                            <div class="flex min-w-0 items-center gap-4">
+                                <x-avatar :name="$providers[$item->provider]['label'] ?? $item->provider" size="lg" class="rounded-2xl" />
+                                <div class="flex min-w-0 flex-col gap-1.5">
+                                    <p class="text-sm font-medium wrap-anywhere">{{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}</p>
+                                    <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
+                                        <x-badge :tone="$loop->first ? 'brand' : 'neutral'">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }}</x-badge>
+                                        <span class="inline-flex items-center gap-1"><x-icon name="key" class="size-3.5" />API key {{ $canManage ? $keyMask : 'saved' }}</span>
+                                    </p>
+                                </div>
                             </div>
                             @if ($canManage)
-                                <div class="flex items-center gap-4">
-                                    <a href="{{ route('settings.ai.edit', ['edit' => $item->id]) }}" class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Edit</a>
-                                    <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" onsubmit="return confirm('Remove this AI provider?')">
+                                <div class="flex items-center gap-2">
+                                    <x-button variant="secondary" size="sm" :href="route('settings.ai.edit', ['edit' => $item->id])" leading="pencil">Edit</x-button>
+                                    <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" data-confirm-title="Remove this AI provider?" data-confirm-message="Requests will no longer use {{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}. You can add it again later." data-confirm-accept="Remove provider">
                                         @csrf
                                         @method('DELETE')
-                                        <button type="submit" class="inline-flex min-h-11 items-center text-sm text-red-800 underline underline-offset-4">Remove</button>
+                                        <x-button type="submit" variant="danger-ghost" size="sm" leading="trash">Remove</x-button>
                                     </form>
                                 </div>
                             @endif
@@ -100,11 +110,11 @@
                     @endforeach
                 </ol>
             @else
-                <p class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">No AI provider is configured yet.</p>
+                <x-empty-state icon="sparkles" title="No AI provider yet">No AI provider is configured yet.</x-empty-state>
             @endif
 
             @if ($canManage)
-                <div><a href="{{ route('settings.ai.edit', ['add' => 1]) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">{{ $settings->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</a></div>
+                <div><x-button :href="route('settings.ai.edit', ['add' => 1])" leading="plus">{{ $settings->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</x-button></div>
             @else
                 <p class="text-sm text-muted">Only admins and HR can change these settings.</p>
             @endif
@@ -157,7 +167,7 @@
                         item.id = 'model-option-' + index;
                         item.setAttribute('role', 'option');
                         item.setAttribute('aria-selected', String(id === field.value));
-                        item.className = 'cursor-pointer px-5 py-2.5 text-sm break-all';
+                        item.className = 'cursor-pointer px-5 py-2.5 text-sm break-all transition-colors';
                         item.textContent = id;
                         item.addEventListener('mousedown', (event) => { event.preventDefault(); choose(id); });
                         return item;
@@ -168,7 +178,7 @@
                 const highlight = () => {
                     [...list.children].forEach((item, index) => {
                         const on = index === active;
-                        item.classList.toggle('bg-zinc-100', on);
+                        item.classList.toggle('bg-fill', on);
                         item.classList.toggle('font-medium', item.getAttribute('aria-selected') === 'true');
                         if (on) {
                             button.setAttribute('aria-activedescendant', item.id);

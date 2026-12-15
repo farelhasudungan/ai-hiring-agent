@@ -1,33 +1,41 @@
+@php
+    $statusTones = ['draft' => 'neutral', 'open' => 'success', 'closed' => 'outline'];
+    $scoreTone = fn (?int $score): string => $score === null ? 'neutral' : ($score >= 75 ? 'success' : ($score >= 50 ? 'warning' : 'danger'));
+@endphp
+
 <x-dashboard-layout :title="$jobPosting->title">
     <div class="flex flex-col gap-8">
-        <div class="flex flex-col gap-3">
-            <a href="{{ route('job-postings.index') }}" class="text-sm text-muted underline underline-offset-4">← All job postings</a>
+        <x-page-header :title="$jobPosting->title" :back="route('job-postings.index')" backLabel="All job postings">
+            <x-slot:meta>
+                <div class="flex flex-wrap items-center gap-3">
+                    <p class="inline-flex items-center gap-1.5 text-sm text-muted"><x-icon name="map-pin" class="size-4" />{{ collect([$jobPosting->department, $jobPosting->location])->filter()->join(' · ') ?: 'No department or location' }}</p>
+                    <x-badge :tone="$statusTones[$jobPosting->status] ?? 'neutral'" :dot="$jobPosting->status === 'open'" class="capitalize">{{ $jobPosting->status }}</x-badge>
+                </div>
+            </x-slot:meta>
+            @can('update', $jobPosting)
+                <x-slot:actions>
+                    <x-button variant="secondary" :href="route('job-postings.edit', $jobPosting)" leading="pencil">Edit job posting</x-button>
+                    <x-button type="button" data-open-dialog="upload-candidates" aria-haspopup="dialog" leading="upload">Upload candidates</x-button>
+                </x-slot:actions>
+            @endcan
+        </x-page-header>
 
-            <div class="flex flex-wrap items-start justify-between gap-6">
-                <div class="flex min-w-0 flex-col gap-3">
-                    <h1 class="text-3xl leading-tight font-medium tracking-tight wrap-anywhere sm:text-4xl">{{ $jobPosting->title }}</h1>
-                    <div class="flex flex-wrap items-center gap-3">
-                        <p class="text-sm text-muted">{{ collect([$jobPosting->department, $jobPosting->location])->filter()->join(' · ') ?: 'No department or location' }}</p>
-                        <span class="rounded-full bg-canvas px-3 py-1.5 text-xs capitalize">{{ $jobPosting->status }}</span>
-                    </div>
-                </div>
-                <div class="flex flex-wrap items-center gap-3 sm:min-h-12">
-                    @can('update', $jobPosting)
-                        <button type="button" data-open-dialog="upload-candidates" aria-haspopup="dialog" class="inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-medium text-white transition hover:bg-brand/90">
-                            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                            Upload candidates
-                        </button>
-                    @endcan
-                </div>
+        <section class="stagger grid grid-cols-3 gap-2 sm:gap-4" aria-label="Job posting summary">
+            <div class="card flex animate-fade-up flex-col items-start gap-2 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-brand-soft text-brand-fg sm:size-11"><x-icon name="users" class="size-5" /></span>
+                <div><p class="text-xs text-muted">Applications</p><p class="text-2xl font-medium tracking-tight tabular-nums">{{ $jobPosting->applications_count }}</p></div>
             </div>
-        </div>
+            <div class="card flex animate-fade-up flex-col items-start gap-2 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-warning-bg text-warning-fg sm:size-11"><x-icon name="layers" class="size-5" /></span>
+                <div><p class="text-xs text-muted">Required skills</p><p class="text-2xl font-medium tracking-tight tabular-nums">{{ count($jobPosting->required_skills) }}</p></div>
+            </div>
+            <div class="card flex animate-fade-up flex-col items-start gap-2 p-3 sm:flex-row sm:items-center sm:gap-4 sm:p-5">
+                <span class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-info-bg text-info-fg sm:size-11"><x-icon name="clock" class="size-5" /></span>
+                <div><p class="text-xs text-muted">Minimum experience</p><p class="text-sm font-medium">{{ $jobPosting->min_experience_years !== null ? $jobPosting->min_experience_years . ' years' : 'Not specified' }}</p></div>
+            </div>
+        </section>
 
-        <section class="flex flex-col gap-6 rounded-2xl border border-line/60 bg-paper p-6 sm:p-8">
-            <dl class="grid gap-6 sm:grid-cols-2">
-                <div class="flex flex-col gap-1.5"><dt class="text-xs text-muted">Minimum experience</dt><dd class="text-sm font-medium">{{ $jobPosting->min_experience_years !== null ? $jobPosting->min_experience_years . ' years' : 'Not specified' }}</dd></div>
-                <div class="flex flex-col gap-1.5"><dt class="text-xs text-muted">Applications</dt><dd class="text-sm font-medium">{{ $jobPosting->applications_count }}</dd></div>
-            </dl>
-
+        <section class="card flex flex-col gap-6 p-6 sm:p-8" aria-label="Job details">
             <div class="flex flex-col gap-2"><h2 class="text-sm font-medium">Description</h2><p class="text-sm leading-relaxed whitespace-pre-line text-muted">{{ $jobPosting->description }}</p></div>
 
             @if ($jobPosting->requirements)
@@ -36,54 +44,67 @@
 
             <div class="flex flex-col gap-2">
                 <h2 class="text-sm font-medium">Required skills</h2>
-                <ul class="flex flex-wrap gap-2">@foreach ($jobPosting->required_skills as $skill)<li class="rounded-full bg-canvas px-3 py-1.5 text-xs">{{ $skill }}</li>@endforeach</ul>
+                <ul class="flex flex-wrap gap-2">@foreach ($jobPosting->required_skills as $skill)<li class="rounded-full bg-brand-soft px-3 py-1.5 text-xs font-medium text-brand-fg">{{ $skill }}</li>@endforeach</ul>
             </div>
 
             @if (! empty($jobPosting->nice_to_have))
                 <div class="flex flex-col gap-2">
                     <h2 class="text-sm font-medium">Nice to have</h2>
-                    <ul class="flex flex-wrap gap-2">@foreach ($jobPosting->nice_to_have as $skill)<li class="rounded-full border border-line px-3 py-1.5 text-xs">{{ $skill }}</li>@endforeach</ul>
+                    <ul class="flex flex-wrap gap-2">@foreach ($jobPosting->nice_to_have as $skill)<li class="rounded-full border border-line px-3 py-1.5 text-xs text-muted">{{ $skill }}</li>@endforeach</ul>
                 </div>
             @endif
         </section>
 
-        <section class="flex flex-col gap-4 rounded-2xl border border-line/60 bg-paper p-6 sm:p-8" aria-labelledby="candidates-heading" data-live-candidates @if ($hasCandidatesInProgress) data-poll @endif>
+        <section class="card flex flex-col gap-5 p-6 sm:p-8" aria-labelledby="candidates-heading" data-live-candidates @if ($hasCandidatesInProgress) data-poll @endif>
             <div class="flex flex-wrap items-center justify-between gap-4">
                 <h2 id="candidates-heading" class="text-lg font-medium">Candidates</h2>
-                <p class="text-xs text-muted" data-live="candidate-count">{{ $screenableCount }} waiting for AI screening</p>
+                <p class="inline-flex items-center gap-2 text-xs text-muted" data-live="candidate-count">
+                    @if ($hasCandidatesInProgress)<span class="size-1.5 animate-pulse-dot rounded-full bg-info text-info" aria-hidden="true"></span>@endif
+                    {{ $screenableCount }} waiting for AI screening
+                </p>
             </div>
 
-            @error('screening')<p role="alert" class="rounded-xl border border-red-700 px-6 py-4 text-sm text-red-800">{{ $message }}</p>@enderror
+            @error('screening')<p role="alert" class="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-bg px-5 py-4 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4 shrink-0" />{{ $message }}</p>@enderror
 
             <div class="flex flex-col gap-4" data-live="candidate-list">
                 @if ($applications->isEmpty())
-                    <p class="rounded-2xl border border-dashed border-line p-8 text-center text-sm text-muted">No candidates yet. Upload PDFs to get started.</p>
+                    <x-empty-state icon="file-text" title="No candidates yet">No candidates yet. Upload PDFs to get started.</x-empty-state>
                 @else
-                    <form action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST" class="flex flex-col gap-4">
+                    <form action="{{ route('job-postings.screening.store', $jobPosting) }}" method="POST" class="flex flex-col gap-4" data-selection-form>
                         @csrf
+                        @can('update', $jobPosting)
+                            <div class="flex items-center gap-4 border-b border-line px-3 pb-3 text-xs text-muted">
+                                <input type="checkbox" data-select-all id="select-all-candidates" aria-label="Select all candidates that can be screened" class="size-5 rounded border-line accent-brand">
+                                <label for="select-all-candidates" class="cursor-pointer select-none">Select all</label>
+                                <span data-selection-count class="ml-auto" aria-live="polite"></span>
+                            </div>
+                        @endcan
                         <ul class="flex flex-col divide-y divide-line/60">
                             @foreach ($applications as $application)
                                 @php($canScreen = in_array($application->status, \App\Models\Application::SELECTABLE_STATUSES, true) && $application->documents->contains(fn ($document) => $document->parsing_status === 'success' && $document->parsed_text !== null))
-                                <li class="flex items-center gap-4 py-3">
+                                @php($displayName = $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id)
+                                <li class="group flex items-center gap-4 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-fill/60">
                                     @can('update', $jobPosting)
-                                        <input type="checkbox" name="application_ids[]" value="{{ $application->id }}" id="application-{{ $application->id }}" @disabled(! $canScreen) class="size-5 rounded border-line disabled:opacity-40" aria-label="Select {{ $application->full_name ?? 'candidate '.$application->id }}">
+                                        <input type="checkbox" name="application_ids[]" value="{{ $application->id }}" id="application-{{ $application->id }}" @disabled(! $canScreen) class="size-5 rounded border-line accent-brand disabled:opacity-40" aria-label="Select {{ $application->full_name ?? 'candidate '.$application->id }}">
                                     @endcan
-                                    <a href="{{ route('job-postings.candidates.show', [$jobPosting, $application]) }}" class="flex min-w-0 flex-1 flex-col gap-0.5 hover:underline">
-                                        <span class="truncate text-sm font-medium">{{ $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id }}</span>
+                                    <x-avatar :name="$displayName" class="size-10 text-sm max-sm:hidden" />
+                                    <a href="{{ route('job-postings.candidates.show', [$jobPosting, $application]) }}" class="flex min-w-0 flex-1 flex-col gap-0.5">
+                                        <span class="truncate text-sm font-medium transition-colors group-hover:text-brand-fg">{{ $displayName }}</span>
                                         <span class="truncate text-xs text-muted">{{ $application->email ?? 'Email not extracted yet' }}</span>
                                     </a>
                                     @if ($application->latest_match_score !== null)
-                                        <span class="rounded-full bg-green-50 px-3 py-1.5 text-xs font-medium text-green-800">{{ $application->latest_match_score }}/100</span>
+                                        <x-badge :tone="$scoreTone((int) $application->latest_match_score)" class="tabular-nums">{{ $application->latest_match_score }}/100</x-badge>
                                     @endif
                                     <x-application-status :status="$application->status" />
+                                    <x-icon name="chevron-right" class="hidden size-4 shrink-0 text-subtle transition duration-200 group-hover:translate-x-0.5 sm:block" />
                                 </li>
                             @endforeach
                         </ul>
 
                         @can('update', $jobPosting)
-                            <div class="flex flex-wrap items-center gap-3">
-                                <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-5 text-sm font-medium text-white transition hover:bg-brand/90">Run AI on selected</button>
-                                <button type="submit" formaction="{{ route('job-postings.screening.store', $jobPosting) }}" form="screen-all" @disabled($screenableCount === 0) class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-50">Run AI on all waiting ({{ $screenableCount }})</button>
+                            <div class="flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                                <x-button type="submit" icon="sparkles">Run AI on selected</x-button>
+                                <x-button type="submit" variant="secondary" :formaction="route('job-postings.screening.store', $jobPosting)" form="screen-all" :disabled="$screenableCount === 0">Run AI on all waiting ({{ $screenableCount }})</x-button>
                             </div>
                         @endcan
                     </form>
@@ -95,58 +116,64 @@
         </section>
 
         @can('update', $jobPosting)
-            <div class="flex flex-wrap items-center justify-between gap-4">
-                <button type="button" data-open-dialog="delete-job-posting" aria-haspopup="dialog" class="inline-flex min-h-11 items-center text-sm text-red-800 underline underline-offset-4">Delete job posting</button>
-                <a href="{{ route('job-postings.edit', $jobPosting) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">Edit job posting</a>
-            </div>
+            <section class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-danger-line/60 px-6 py-5" aria-label="Danger zone">
+                <div>
+                    <p class="text-sm font-medium">Delete this job posting</p>
+                    <p class="text-sm text-muted">Removes the posting together with its candidates and screenings.</p>
+                </div>
+                <x-button type="button" variant="danger-ghost" data-open-dialog="delete-job-posting" aria-haspopup="dialog" leading="trash">Delete job posting</x-button>
+            </section>
         @endcan
     </div>
     @can('update', $jobPosting)
         @php($pdfIntakeFailed = $errors->has('files') || $errors->has('files.*') || (session('intake_rejected') && session('intake_source') === 'pdf'))
         @php($sheetIntakeFailed = $errors->has('sheet') || (session('intake_rejected') && session('intake_source') === 'sheet'))
 
-        <dialog id="delete-job-posting" aria-labelledby="delete-job-posting-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        <dialog id="delete-job-posting" aria-labelledby="delete-job-posting-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
             <form action="{{ route('job-postings.destroy', $jobPosting) }}" method="POST" class="flex flex-col gap-5 p-6 sm:p-8">
                 @csrf
                 @method('DELETE')
-                <div class="flex flex-col gap-2">
-                    <h2 id="delete-job-posting-heading" class="text-lg font-medium">Delete this job posting?</h2>
-                    <p class="text-sm text-muted wrap-anywhere">
-                        <span class="font-medium text-ink">{{ $jobPosting->title }}</span>
-                        @if ($jobPosting->applications_count > 0)
-                            and its {{ $jobPosting->applications_count }} {{ Str::plural('application', $jobPosting->applications_count) }}, including their documents and AI screenings, will be removed.
-                        @else
-                            will be removed.
-                        @endif
-                        This cannot be undone.
-                    </p>
+                <div class="flex items-start gap-4">
+                    <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-danger-bg text-danger-fg"><x-icon name="alert-triangle" class="size-5" /></span>
+                    <div class="flex flex-col gap-2">
+                        <h2 id="delete-job-posting-heading" class="text-lg font-medium">Delete this job posting?</h2>
+                        <p class="text-sm text-muted wrap-anywhere">
+                            <span class="font-medium text-ink">{{ $jobPosting->title }}</span>
+                            @if ($jobPosting->applications_count > 0)
+                                and its {{ $jobPosting->applications_count }} {{ Str::plural('application', $jobPosting->applications_count) }}, including their documents and AI screenings, will be removed.
+                            @else
+                                will be removed.
+                            @endif
+                            This cannot be undone.
+                        </p>
+                    </div>
                 </div>
                 <div class="flex flex-wrap justify-end gap-3">
-                    <button type="button" data-close-dialog autofocus class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm font-medium transition hover:bg-zinc-50">Cancel</button>
-                    <button type="submit" class="inline-flex min-h-11 items-center rounded-xl bg-red-700 px-5 text-sm font-medium text-white transition hover:bg-red-800">Delete job posting</button>
+                    <x-button type="button" variant="secondary" data-close-dialog autofocus>Cancel</x-button>
+                    <x-button type="submit" variant="danger">Delete job posting</x-button>
                 </div>
             </form>
         </dialog>
 
-        <dialog id="upload-candidates"aria-labelledby="upload-candidates-heading" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        <dialog id="upload-candidates" aria-labelledby="upload-candidates-heading" class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
             <div class="flex flex-col gap-5 p-6 sm:p-8">
                 <div class="flex items-start justify-between gap-4">
                     <div class="flex flex-col gap-1.5">
                         <h2 id="upload-candidates-heading" class="text-lg font-medium">Upload candidates</h2>
                         <p class="text-sm text-muted">Choose where the candidates come from.</p>
                     </div>
-                    <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-muted transition hover:border-subtle/60 hover:text-ink"><x-icon name="x" class="size-[18px]" /></button>
                 </div>
                 <div class="flex flex-col gap-3">
-                    <button type="button" data-open-dialog="upload-pdf" data-close-dialog aria-haspopup="dialog" class="flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left transition hover:bg-zinc-50">
-                        <svg class="mt-0.5 size-6 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M9 13h6M9 17h6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <button type="button" data-open-dialog="upload-pdf" data-close-dialog aria-haspopup="dialog" class="card-hover group flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-danger-bg text-danger-fg"><x-icon name="file-text" class="size-5" /></span>
                         <span class="flex flex-col gap-1">
                             <span class="text-sm font-medium">PDF files</span>
                             <span class="text-sm text-muted">Upload CVs as PDFs or a ZIP of PDFs. Each PDF becomes one candidate.</span>
                         </span>
                     </button>
-                    <button type="button" data-open-dialog="upload-sheet" data-close-dialog aria-haspopup="dialog" class="flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left transition hover:bg-zinc-50">
-                        <svg class="mt-0.5 size-6 shrink-0 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Zm0 4h16M4 15h16M10 4v16" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <button type="button" data-open-dialog="upload-sheet" data-close-dialog aria-haspopup="dialog" class="card-hover group flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-success-bg text-success-fg"><x-icon name="table" class="size-5" /></span>
                         <span class="flex flex-col gap-1">
                             <span class="text-sm font-medium">Sheet (CSV)</span>
                             <span class="text-sm text-muted">Import a CSV where each row is one candidate, with optional Google Drive links to their files.</span>
@@ -156,18 +183,18 @@
             </div>
         </dialog>
 
-        <dialog id="upload-pdf" aria-labelledby="upload-pdf-heading" @if ($pdfIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        <dialog id="upload-pdf" aria-labelledby="upload-pdf-heading" @if ($pdfIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
             <div class="flex flex-col gap-5 p-6 sm:p-8">
                 <div class="flex items-start justify-between gap-4">
                     <div class="flex flex-col gap-1.5">
                         <h2 id="upload-pdf-heading" class="text-lg font-medium">Upload PDF files</h2>
                         <p class="text-sm text-muted">Upload one PDF, several PDFs, or a ZIP of PDFs. Each PDF becomes one candidate for this job. Duplicates are skipped automatically.</p>
                     </div>
-                    <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-muted transition hover:border-subtle/60 hover:text-ink"><x-icon name="x" class="size-[18px]" /></button>
                 </div>
 
                 @if (session('intake_rejected') && session('intake_source') === 'pdf')
-                    <div role="alert" class="rounded-xl border border-red-700/40 px-5 py-4 text-sm text-red-800">
+                    <div role="alert" class="rounded-xl border border-danger-line bg-danger-bg px-5 py-4 text-sm text-danger-fg">
                         <p class="font-medium">{{ count(session('intake_rejected')) }} item(s) could not be imported:</p>
                         <ul class="mt-2 list-disc pl-5">@foreach (session('intake_rejected') as $reason)<li class="wrap-anywhere">{{ $reason }}</li>@endforeach</ul>
                     </div>
@@ -175,36 +202,36 @@
 
                 <form action="{{ route('job-postings.intake.pdf', $jobPosting) }}" method="POST" enctype="multipart/form-data" class="flex flex-col gap-4">
                     @csrf
-                    <label for="intake-files" data-dropzone @class(['flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition hover:bg-zinc-50 has-[:focus-visible]:outline-2', 'border-red-700' => $errors->has('files') || $errors->has('files.*'), 'border-line' => ! ($errors->has('files') || $errors->has('files.*'))])>
-                        <svg class="size-8 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <label for="intake-files" data-dropzone @class(['flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition duration-200 hover:border-brand hover:bg-brand-soft/40 has-[:focus-visible]:outline-2', 'border-danger' => $errors->has('files') || $errors->has('files.*'), 'border-line' => ! ($errors->has('files') || $errors->has('files.*'))])>
+                        <span class="flex size-12 items-center justify-center rounded-full bg-fill text-muted"><x-icon name="upload" class="size-6" /></span>
                         <span class="text-sm font-medium">Drag and drop PDF or ZIP files here, or click to browse</span>
                         <span class="text-xs text-muted">Up to 50 files, 50 MB each</span>
                         <span data-dropzone-summary class="text-xs text-muted wrap-anywhere" aria-live="polite"></span>
                         <input id="intake-files" type="file" name="files[]" accept=".pdf,.zip,application/pdf,application/zip" multiple required class="sr-only">
                     </label>
-                    @foreach ($errors->get('files') as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach
-                    @foreach ($errors->get('files.*') as $messages)@foreach ($messages as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach @endforeach
+                    @foreach ($errors->get('files') as $message)<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@endforeach
+                    @foreach ($errors->get('files.*') as $messages)@foreach ($messages as $message)<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@endforeach @endforeach
                     <div class="flex justify-end gap-3">
-                        <button type="button" data-open-dialog="upload-candidates" data-close-dialog class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm">Back</button>
+                        <x-button type="button" variant="secondary" data-open-dialog="upload-candidates" data-close-dialog>Back</x-button>
                         <x-primary-button>Upload candidates</x-primary-button>
                     </div>
                 </form>
             </div>
         </dialog>
 
-        <dialog id="upload-sheet" aria-labelledby="upload-sheet-heading" @if ($sheetIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink backdrop:bg-ink/40">
+        <dialog id="upload-sheet" aria-labelledby="upload-sheet-heading" @if ($sheetIntakeFailed) data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-xl rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
             <div class="flex flex-col gap-5 p-6 sm:p-8">
                 <div class="flex items-start justify-between gap-4">
                     <div class="flex flex-col gap-1.5">
                         <h2 id="upload-sheet-heading" class="text-lg font-medium">Import from a sheet</h2>
                         <p class="text-sm text-muted">Upload a CSV export where each row is one candidate. Columns can be anything. Google Drive links in a row (CV, cover letter, portfolio) are downloaded as that candidate's documents, so the files must be PDFs shared as "Anyone with the link".</p>
-                        <a href="{{ asset('examples/candidates-example.csv') }}" download class="inline-flex min-h-11 items-center self-start text-sm underline underline-offset-4">Download example sheet</a>
+                        <a href="{{ asset('examples/candidates-example.csv') }}" download class="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-medium text-brand-fg underline underline-offset-4"><x-icon name="download" class="size-4" />Download example sheet</a>
                     </div>
-                    <button type="button" data-close-dialog aria-label="Close" class="flex size-11 shrink-0 items-center justify-center rounded-full border border-line text-lg">×</button>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-muted transition hover:border-subtle/60 hover:text-ink"><x-icon name="x" class="size-[18px]" /></button>
                 </div>
 
                 @if (session('intake_rejected') && session('intake_source') === 'sheet')
-                    <div role="alert" class="rounded-xl border border-red-700/40 px-5 py-4 text-sm text-red-800">
+                    <div role="alert" class="rounded-xl border border-danger-line bg-danger-bg px-5 py-4 text-sm text-danger-fg">
                         <p class="font-medium">{{ count(session('intake_rejected')) }} item(s) could not be imported:</p>
                         <ul class="mt-2 list-disc pl-5">@foreach (session('intake_rejected') as $reason)<li class="wrap-anywhere">{{ $reason }}</li>@endforeach</ul>
                     </div>
@@ -212,16 +239,16 @@
 
                 <form action="{{ route('job-postings.intake.sheet', $jobPosting) }}" method="POST" enctype="multipart/form-data" class="flex flex-col gap-4">
                     @csrf
-                    <label for="intake-sheet" data-dropzone @class(['flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition hover:bg-zinc-50 has-[:focus-visible]:outline-2', 'border-red-700' => $errors->has('sheet'), 'border-line' => ! $errors->has('sheet')])>
-                        <svg class="size-8 text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 16V4m0 0L8 8m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <label for="intake-sheet" data-dropzone @class(['flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-2xl border border-dashed px-6 py-8 text-center transition duration-200 hover:border-brand hover:bg-brand-soft/40 has-[:focus-visible]:outline-2', 'border-danger' => $errors->has('sheet'), 'border-line' => ! $errors->has('sheet')])>
+                        <span class="flex size-12 items-center justify-center rounded-full bg-fill text-muted"><x-icon name="upload" class="size-6" /></span>
                         <span class="text-sm font-medium">Drag and drop a CSV file here, or click to browse</span>
                         <span class="text-xs text-muted">One file, up to 5 MB and 500 candidates</span>
                         <span data-dropzone-summary class="text-xs text-muted wrap-anywhere" aria-live="polite"></span>
                         <input id="intake-sheet" type="file" name="sheet" accept=".csv,text/csv" required class="sr-only">
                     </label>
-                    @foreach ($errors->get('sheet') as $message)<p role="alert" class="text-sm text-red-800">{{ $message }}</p>@endforeach
+                    @foreach ($errors->get('sheet') as $message)<p role="alert" class="flex items-start gap-1.5 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4" />{{ $message }}</p>@endforeach
                     <div class="flex justify-end gap-3">
-                        <button type="button" data-open-dialog="upload-candidates" data-close-dialog class="inline-flex min-h-11 items-center rounded-xl border border-line px-5 text-sm">Back</button>
+                        <x-button type="button" variant="secondary" data-open-dialog="upload-candidates" data-close-dialog>Back</x-button>
                         <x-primary-button>Import sheet</x-primary-button>
                     </div>
                 </form>
