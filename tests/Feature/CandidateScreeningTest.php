@@ -377,6 +377,26 @@ test('the prompt carries every parsed document of the candidate and skips failed
         ->and($application->fresh()->status)->toBe('scored');
 });
 
+test('google form answers come first in the prompt as application form data', function () {
+    $application = parsedApplication();
+    ApplicationDocument::factory()->for($application)->create([
+        'type' => 'form_response',
+        'file_name' => 'Google Form response DjTRdXjE',
+        'parsing_status' => 'success',
+        'parsed_text' => 'Motivasi melamar: ingin belajar Laravel',
+    ]);
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    Http::assertSent(function (Request $request) {
+        $prompt = collect($request['messages'])->pluck('content')->implode("\n");
+        $form = strpos($prompt, '=== APPLICATION FORM DATA (Google Form response DjTRdXjE) ===');
+
+        return $form !== false && $form < strpos($prompt, '=== RESUME (resume.pdf) ===');
+    });
+});
+
 test('a long document does not push the other documents out of the prompt', function () {
     $application = parsedApplication();
     $application->documents()->update(['parsed_text' => str_repeat('resume ', 10_000)]);

@@ -89,6 +89,7 @@ class Application extends Model
      */
     public const DOCUMENT_SECTIONS = [
         'sheet_row' => 'APPLICATION FORM DATA',
+        'form_response' => 'APPLICATION FORM DATA',
         'resume' => 'RESUME',
         'cover_letter' => 'COVER LETTER',
         'portfolio' => 'PORTFOLIO',
