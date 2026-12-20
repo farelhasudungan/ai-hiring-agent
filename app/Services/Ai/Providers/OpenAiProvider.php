@@ -59,6 +59,7 @@ class OpenAiProvider extends HttpAiProvider
             'model' => $model,
             $this->tokenLimitField() => $maxTokens,
             'messages' => $messages,
+            ...$this->extraPayload(),
         ];
 
         if ($tools !== []) {
@@ -137,6 +138,7 @@ class OpenAiProvider extends HttpAiProvider
             'model' => $model,
             $this->tokenLimitField() => $maxTokens,
             'messages' => $messages,
+            ...$this->extraPayload(),
         ];
     }
 
@@ -166,5 +168,15 @@ class OpenAiProvider extends HttpAiProvider
     protected function tokenLimitField(): string
     {
         return 'max_completion_tokens';
+    }
+
+    /**
+     * Vendor specific fields added to every chat completions request.
+     *
+     * @return array<string, mixed>
+     */
+    protected function extraPayload(): array
+    {
+        return [];
     }
 }

@@ -15,11 +15,11 @@
             <label for="chat-ai-setting" class="text-xs text-muted">Model</label>
             <select id="chat-ai-setting" name="ai_setting_id" data-chat-model class="min-h-9 max-w-full rounded-full border border-line bg-paper px-3 text-xs">
                 @foreach ($aiSettings as $option)
-                    <option value="{{ $option['id'] }}" @selected((int) $selectedAiSettingId === $option['id'])>{{ $option['label'] }}</option>
+                    <option value="{{ $option['id'] }}" @selected($selectedAiSettingId !== null && (int) $selectedAiSettingId === $option['id'])>{{ $option['label'] }}</option>
                 @endforeach
             </select>
             @if (count($aiSettings) > 1)
-                <span class="text-xs text-zinc-400">Others are used if it fails.</span>
+                <span class="text-xs text-zinc-400">Your other providers are used if it fails.</span>
             @endif
         </div>
     @endif

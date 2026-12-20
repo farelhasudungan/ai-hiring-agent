@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\Log;
 
 /**
  * Entry point for AI features: runs a prompt with the providers the company
- * configured. When a provider fails, the next configured one is tried.
+ * configured, or the default one. When a provider fails, the next configured one is tried.
  */
 class AiService
 {
@@ -42,7 +42,7 @@ class AiService
     }
 
     /**
-     * @throws DomainException when the company has not configured an AI provider.
+     * @throws DomainException when the company has no AI provider and there is no default.
      * @throws AiProviderException when every configured provider fails.
      */
     public function complete(Company $company, string $systemPrompt, string $userPrompt, int $maxTokens = 1024): AiResponse
@@ -63,7 +63,7 @@ class AiService
      *
      * @return Generator<int, string>
      *
-     * @throws DomainException when the company has not configured an AI provider.
+     * @throws DomainException when the company has no AI provider and there is no default.
      * @throws AiProviderException when every provider fails before the first chunk, or the provider fails mid-answer.
      */
     public function stream(Company $company, string $systemPrompt, string $userPrompt, int $maxTokens = 1024, ?int $preferredSettingId = null): Generator
@@ -77,7 +77,7 @@ class AiService
      * @param  list<ChatTurn>  $turns
      * @param  list<AiTool>  $tools
      *
-     * @throws DomainException when the company has not configured an AI provider.
+     * @throws DomainException when the company has no AI provider and there is no default.
      * @throws AiProviderException when every configured provider fails.
      */
     public function chat(Company $company, string $systemPrompt, array $turns, array $tools, int $maxTokens = 1024, ?int $preferredSettingId = null): AiToolResponse
@@ -96,17 +96,17 @@ class AiService
      *
      * @return Collection<int, AiProviderSetting>
      *
-     * @throws DomainException when the company has not configured an AI provider.
+     * @throws DomainException when the company has no AI provider and there is no default.
      */
     private function settingsFor(Company $company, ?int $preferredSettingId = null): Collection
     {
-        $settings = $company->aiProviderSettings()->get();
+        $settings = $company->activeAiProviderSettings();
 
         if ($settings->isEmpty()) {
             throw new DomainException('Your company has not configured an AI provider yet.');
         }
 
-        $preferred = $settings->firstWhere('id', $preferredSettingId);
+        $preferred = $preferredSettingId === null ? null : $company->availableAiProviderSettings()->firstWhere('id', $preferredSettingId);
 
         return $preferred === null
             ? $settings

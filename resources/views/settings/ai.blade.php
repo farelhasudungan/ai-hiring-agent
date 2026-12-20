@@ -1,4 +1,5 @@
 @php
+    $hasOwnSettings = $settings->contains(fn ($item) => ! $item->isDefault());
     $canManage = auth()->user()->can('update', \App\Models\AiProviderSetting::class);
     $setting = $editing;
     $selectedProvider = old('provider', $setting?->provider);
@@ -17,7 +18,7 @@
         <div class="flex flex-col gap-3">
             <p class="font-mono text-[11px] tracking-[0.1em] text-zinc-400 uppercase">Settings</p>
             <h1 id="ai-settings-heading" class="text-3xl leading-tight font-medium tracking-tight">AI providers</h1>
-            <p class="max-w-xl text-sm leading-relaxed text-muted">Add one or more AI providers. If one fails, the next one is used automatically. Requests use your own API keys, which are stored encrypted and never shown again.</p>
+            <p class="max-w-xl text-sm leading-relaxed text-muted">Add one or more AI providers. The one used first answers chats and screenings. If one fails, the next one is used automatically. API keys you add are stored encrypted and never shown again.</p>
         </div>
 
         @if ($showForm)
@@ -83,10 +84,25 @@
                     @foreach ($settings as $item)
                         <li class="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line p-5">
                             <div class="flex min-w-0 flex-col gap-1">
-                                <p class="text-sm font-medium wrap-anywhere">{{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}</p>
-                                <p class="text-xs text-muted">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }} · API key {{ $canManage ? $keyMask : 'saved' }}</p>
+                                <p class="text-sm font-medium wrap-anywhere">{{ $item->label() }}</p>
+                                <p class="text-xs text-muted">
+                                    @if ($item->isDefault())
+                                        {{ $loop->first ? 'Used first' : 'Used only when picked in the chat' }} · No API key needed
+                                    @else
+                                        {{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }} · API key {{ $canManage ? $keyMask : 'saved' }}
+                                    @endif
+                                </p>
                             </div>
-                            @if ($canManage)
+                            @if ($canManage && $item->isDefault())
+                                @if ($hasOwnSettings)
+                                    <form action="{{ route('settings.ai.default') }}" method="POST">
+                                        @csrf
+                                        @method('PUT')
+                                        <input type="hidden" name="first" value="{{ $loop->first ? 0 : 1 }}">
+                                        <button type="submit" class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">{{ $loop->first ? 'Use my provider first' : 'Use first' }}</button>
+                                    </form>
+                                @endif
+                            @elseif ($canManage)
                                 <div class="flex items-center gap-4">
                                     <a href="{{ route('settings.ai.edit', ['edit' => $item->id]) }}" class="inline-flex min-h-11 items-center text-sm underline underline-offset-4">Edit</a>
                                     <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" onsubmit="return confirm('Remove this AI provider?')">
@@ -104,7 +120,7 @@
             @endif
 
             @if ($canManage)
-                <div><a href="{{ route('settings.ai.edit', ['add' => 1]) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">{{ $settings->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</a></div>
+                <div><a href="{{ route('settings.ai.edit', ['add' => 1]) }}" class="inline-flex min-h-11 items-center rounded-xl bg-brand px-6 text-sm font-medium text-white transition hover:bg-brand/90">{{ $hasOwnSettings ? 'Add another provider' : 'Set up AI provider' }}</a></div>
             @else
                 <p class="text-sm text-muted">Only admins and HR can change these settings.</p>
             @endif

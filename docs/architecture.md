@@ -142,7 +142,7 @@ app/
     │   ├── Contracts/AiProvider.php
     │   ├── Data/                        AiResponse, AiTool, AiToolResponse, ChatTurn, ToolCall
     │   ├── Exceptions/
-    │   └── Providers/                   Claude, Gemini, and OpenAi drivers extend HttpAiProvider; OpenRouter extends OpenAi
+    │   └── Providers/                   Claude, Gemini, and OpenAi drivers extend HttpAiProvider; OpenRouter and Senopati extend OpenAi
     ├── Chat/
     │   ├── CandidateChatService.php     tool-calling loop, then a streamed answer
     │   ├── CandidateChatPromptBuilder.php

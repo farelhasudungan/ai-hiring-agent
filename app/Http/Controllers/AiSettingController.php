@@ -23,8 +23,9 @@ class AiSettingController extends Controller
     {
         Gate::authorize('view', AiProviderSetting::class);
 
-        $settings = $request->user()->company->aiProviderSettings()->get();
-        $editing = $settings->firstWhere('id', $request->integer('edit') ?: (int) old('setting'));
+        $company = $request->user()->company;
+        $settings = $company->availableAiProviderSettings();
+        $editing = $settings->reject(fn (AiProviderSetting $setting): bool => $setting->isDefault())->firstWhere('id', $request->integer('edit') ?: (int) old('setting'));
 
         return view('settings.ai', [
             'settings' => $settings,
@@ -47,6 +48,19 @@ class AiSettingController extends Controller
         } catch (DomainException $exception) {
             throw ValidationException::withMessages(['api_key' => $exception->getMessage()]);
         }
+
+        return redirect()->route('settings.ai.edit')->with('status', 'AI settings saved.');
+    }
+
+    /**
+     * Chooses whether the default provider runs before the company's own.
+     */
+    public function updateDefault(Request $request): RedirectResponse
+    {
+        Gate::authorize('update', AiProviderSetting::class);
+
+        $validated = $request->validate(['first' => ['required', 'boolean']]);
+        $request->user()->company->update(['prefers_default_ai' => $validated['first']]);
 
         return redirect()->route('settings.ai.edit')->with('status', 'AI settings saved.');
     }

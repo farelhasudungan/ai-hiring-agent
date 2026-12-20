@@ -23,6 +23,11 @@ class AiProviderSetting extends Model
     public const KEY_MASK = '••••••••••••';
 
     /**
+     * Id of the default provider from config/ai.php, which has no row.
+     */
+    public const DEFAULT_ID = 0;
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>
@@ -34,12 +39,17 @@ class AiProviderSetting extends Model
         ];
     }
 
+    public function isDefault(): bool
+    {
+        return $this->id === self::DEFAULT_ID;
+    }
+
     /**
      * Short name shown in pickers, e.g. "openai · gpt-4o-mini".
      */
     public function label(): string
     {
-        return config("ai.providers.{$this->provider}.label", $this->provider).' · '.$this->model;
+        return config("ai.providers.{$this->provider}.label", $this->provider).' · '.$this->model.($this->isDefault() ? ' (default)' : '');
     }
 
     /**

@@ -35,8 +35,8 @@ class ChatController extends Controller
             'jobPostings' => $company->jobPostings()->orderBy('title')->get(['id', 'title']),
             'selectedJobId' => $request->integer('job') ?: null,
             'aiSettings' => $this->aiSettingOptions($company),
-            'selectedAiSettingId' => $request->integer('ai_setting_id') ?: null,
-            'hasAiProvider' => $company->aiProviderSettings()->exists(),
+            'selectedAiSettingId' => $request->filled('ai_setting_id') ? $request->integer('ai_setting_id') : null,
+            'hasAiProvider' => $company->activeAiProviderSettings()->isNotEmpty(),
         ]);
     }
 
@@ -90,7 +90,7 @@ class ChatController extends Controller
             ])->all(),
             'aiSettings' => $this->aiSettingOptions($request->user()->company),
             'selectedAiSettingId' => session('chat_ai_setting_id'),
-            'hasAiProvider' => $request->user()->company->aiProviderSettings()->exists(),
+            'hasAiProvider' => $request->user()->company->activeAiProviderSettings()->isNotEmpty(),
             'maxLength' => StoreChatMessageRequest::MAX_LENGTH,
         ]);
     }
@@ -110,7 +110,7 @@ class ChatController extends Controller
      */
     public function storeMessage(StoreChatMessageRequest $request, ChatConversation $conversation, CandidateChatService $chat): StreamedResponse|JsonResponse
     {
-        if (! $conversation->company->aiProviderSettings()->exists()) {
+        if ($conversation->company->activeAiProviderSettings()->isEmpty()) {
             return response()->json(['message' => 'Set up an AI provider in AI settings before using the chat.'], 422);
         }
 
@@ -147,13 +147,13 @@ class ChatController extends Controller
     }
 
     /**
-     * The company's AI models the recruiter can pick in the chat.
+     * The AI models the recruiter can pick in the chat, the one used first in front.
      *
      * @return list<array{id: int, label: string}>
      */
     private function aiSettingOptions(Company $company): array
     {
-        return $company->aiProviderSettings()->get()
+        return $company->availableAiProviderSettings()
             ->map(fn (AiProviderSetting $setting): array => ['id' => $setting->id, 'label' => $setting->label()])
             ->all();
     }

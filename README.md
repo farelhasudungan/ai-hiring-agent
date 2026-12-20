@@ -18,7 +18,7 @@ interviews, hires, or rejects.
 - Run AI screening for selected candidates or for every waiting candidate. Each
   screening stores a 0 to 100 score, a recommendation, matched and missing
   skills, risk flags, and a Markdown summary.
-- Configure Claude, OpenAI, Gemini, or OpenRouter per company at
+- Configure Senopati, Claude, OpenAI, Gemini, or OpenRouter per company at
   `/settings/ai`. When one provider fails, the next configured provider answers.
 - Ask the AI chat (**Find candidates**) about candidates. The AI searches, counts, and reads candidates
   through tools and shows the matching candidates as cards.
@@ -58,8 +58,11 @@ You need PHP 8.3 or later with the SQLite extension, Composer, and Node.js with 
 	composer run dev
 	```
 
-4. Open `http://localhost:8000`, log in, and add an AI provider and API key under
-   **AI settings** before you run a screening or use the chat.
+4. Set `AI_DEFAULT_API_KEY` in `.env` to give every company the default AI
+   provider (Senopati with `qwen3:14b`). Without it, add an AI provider and API
+   key under **AI settings** before you run a screening or use the chat.
+
+5. Open `http://localhost:8000` and log in.
 
 PDF parsing, Drive downloads, and AI screening run as queued jobs.
 `composer run dev` starts a queue listener. If you start the server another way,

@@ -116,6 +116,7 @@ erDiagram
 | `name` | varchar(255) | no | — | Company display name |
 | `slug` | varchar(255) | no | — | Unique. `AuthService` appends a UUID to the slugged name. |
 | `plan` | varchar(255) | no | `free` | `free`, `pro`, `enterprise` |
+| `prefers_default_ai` | boolean | no | `false` | Run the default AI provider before the company's own |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
@@ -306,7 +307,7 @@ On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `provider` | varchar(255) | no | — | `openai`, `openrouter`, `claude`, `gemini` |
+| `provider` | varchar(255) | no | — | `senopati`, `openai`, `openrouter`, `claude`, `gemini` |
 | `model` | varchar(255) | no | — | Model id sent to the provider |
 | `api_key` | text | no | — | Encrypted with the application key, hidden from serialization |
 | `created_at` | timestamp | yes | — | |
@@ -316,7 +317,10 @@ On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
 
 > A company can have several settings. `AiService` tries them in `id` order and
 > moves to the next one when a provider fails. The chat can put one setting
-> first. The provider list comes from `config/ai.php`.
+> first. The provider list comes from `config/ai.php`. The default provider
+> comes from the `AI_DEFAULT_*` variables and is never stored in this table. It
+> runs for companies without settings or with `companies.prefers_default_ai`, and
+> can always be picked in the chat.
 
 #### `chat_conversations`
 
