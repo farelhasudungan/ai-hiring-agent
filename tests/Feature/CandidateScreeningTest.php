@@ -403,3 +403,154 @@ test('untrusted profile fields from the AI are normalised or dropped', function 
     'education with case and spaces' => [['education_level' => 'Bachelor '], null, 'bachelor'],
     'unknown education level' => [['education_level' => 'PhD'], null, null],
 ]);
+
+test('screening succeeds with Senopati ITS AI even when reasoning blocks contain braces', function () {
+    $application = parsedApplication();
+    $application->company->aiProviderSettings()->delete();
+    AiProviderSetting::factory()->for($application->company)->forProvider('senopati', 'qwen3:14b')->create([
+        'api_key' => 'senopati-its-secret',
+    ]);
+
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'model' => 'qwen3:14b',
+            'choices' => [[
+                'message' => [
+                    'content' => "<think>Drafting {\"score\": 10} scratchpad first...</think>\n".validReply(['score' => 88]),
+                ],
+            ]],
+        ]),
+    ]);
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    $screening = $application->aiScreenings()->sole();
+    expect($screening->status)->toBe('success')
+        ->and($screening->match_score)->toBe(88)
+        ->and($screening->model_name)->toBe('qwen3:14b')
+        ->and($screening->pipeline_trace[1]['reasoning'] ?? null)->toBe('Drafting {"score": 10} scratchpad first...');
+});
+
+test('screening records the 3-stage multi-agent pipeline trace on success', function () {
+    $application = parsedApplication();
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    $screening = $application->aiScreenings()->sole();
+
+    expect($screening->pipeline_trace)->toHaveCount(3)
+        ->and(array_column($screening->pipeline_trace, 'agent'))->toBe([
+            'ResumeParserAgent',
+            'CandidateScoringAgent',
+            'HiringRecommendationAgent',
+        ])
+        ->and(array_column($screening->pipeline_trace, 'status'))->toBe(['success', 'success', 'success'])
+        ->and($screening->pipeline_trace[0]['duration_ms'])->toBeInt()
+        ->and($screening->pipeline_trace[1]['duration_ms'])->toBeInt()
+        ->and($screening->pipeline_trace[2]['duration_ms'])->toBeInt();
+});
+
+test('screening marks the failing stage in pipeline_trace when AI synthesis fails', function () {
+    $failing = parsedApplication();
+    aiReply('not valid json');
+
+    expect(fn () => app()->call([new ScreenApplication($failing), 'handle']))->toThrow(RuntimeException::class);
+
+    $failedTrace = $failing->aiScreenings()->sole()->pipeline_trace;
+
+    expect($failedTrace)->toHaveCount(3)
+        ->and($failedTrace[0]['status'])->toBe('success')
+        ->and($failedTrace[1]['status'])->toBe('success')
+        ->and($failedTrace[2]['status'])->toBe('failed');
+});
+
+test('job analyzer and candidate detail pages render live and completed multi-agent pipeline traces', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+    $job = JobPosting::factory()->for($user->company, 'company')->create(['title' => 'Backend Engineer']);
+    $application = Application::factory()->create([
+        'company_id' => $user->company_id,
+        'job_id' => $job->id,
+        'full_name' => 'Rina Pratama',
+        'status' => 'analyzing',
+    ]);
+    $screening = AiScreening::factory()->create([
+        'application_id' => $application->id,
+        'job_id' => $job->id,
+        'status' => 'running',
+        'pipeline_trace' => [
+            [
+                'key' => 'resume_parser',
+                'agent' => 'ResumeParserAgent',
+                'tool' => 'parse_documents',
+                'label' => 'Ekstraksi & konsolidasi dokumen CV',
+                'status' => 'success',
+                'duration_ms' => 14,
+                'summary' => '1 dokumen berhasil dikonsolidasi',
+            ],
+            [
+                'key' => 'candidate_scoring',
+                'agent' => 'CandidateScoringAgent',
+                'tool' => 'evaluate_rubric',
+                'label' => 'Evaluasi kecocokan terhadap kriteria lowongan',
+                'status' => 'running',
+                'duration_ms' => null,
+                'summary' => 'Menjalankan evaluasi AI...',
+            ],
+            [
+                'key' => 'hiring_recommendation',
+                'agent' => 'HiringRecommendationAgent',
+                'tool' => 'synthesize_recommendation',
+                'label' => 'Sintesis skor, skill gap & rekomendasi HR',
+                'status' => 'pending',
+                'duration_ms' => null,
+                'summary' => 'Menunggu tahap sebelumnya',
+            ],
+        ],
+    ]);
+
+    $this->actingAs($user)->get(route('job-postings.show', $job))
+        ->assertOk()
+        ->assertSee('data-poll', false)
+        ->assertSee('Analyzing · Evaluating')
+        ->assertDontSee('Worked for');
+
+    $this->actingAs($user)->get(route('job-postings.candidates.show', [$job, $application]))
+        ->assertOk()
+        ->assertSee('data-poll', false)
+        ->assertSee('Analyzing · Evaluating')
+        ->assertSee('Analyzing candidate')
+        ->assertSee('evaluate_rubric');
+
+    $application->update(['status' => 'scored', 'latest_match_score' => 86]);
+    $screening->update([
+        'status' => 'success',
+        'match_score' => 86,
+        'recommendation' => 'shortlist',
+        'duration_ms' => 14000,
+        'pipeline_trace' => [
+            ['key' => 'resume_parser', 'agent' => 'ResumeParserAgent', 'tool' => 'parse_documents', 'status' => 'success', 'duration_ms' => 12, 'summary' => 'Consolidated 1 document.'],
+            [
+                'key' => 'candidate_scoring',
+                'agent' => 'CandidateScoringAgent',
+                'tool' => 'evaluate_rubric',
+                'status' => 'success',
+                'duration_ms' => 920,
+                'summary' => 'Evaluation completed.',
+                'reasoning' => 'Okay, let me review Laravel experience carefully. Strong match overall.',
+            ],
+            ['key' => 'hiring_recommendation', 'agent' => 'HiringRecommendationAgent', 'tool' => 'synthesize_recommendation', 'status' => 'success', 'duration_ms' => 8, 'summary' => 'Score 86/100 (shortlist).'],
+        ],
+    ]);
+
+    $this->actingAs($user)->get(route('job-postings.show', $job))
+        ->assertOk()
+        ->assertSee('Scored')
+        ->assertDontSee('Worked for 14s');
+
+    $this->actingAs($user)->get(route('job-postings.candidates.show', [$job, $application]))
+        ->assertOk()
+        ->assertSee('Worked for 14s')
+        ->assertSee('synthesize_recommendation')
+        ->assertSee('Let me review Laravel experience carefully');
+});

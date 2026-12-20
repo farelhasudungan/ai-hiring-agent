@@ -224,9 +224,11 @@ document.querySelectorAll('[data-dropzone]').forEach((zone) => {
 const liveCandidates = document.querySelector('[data-live-candidates]');
 
 if (liveCandidates?.hasAttribute('data-poll')) {
+    const pollIntervalMs = 1500;
+
     const refreshCandidates = async () => {
         if (document.hidden) {
-            setTimeout(refreshCandidates, 3000);
+            setTimeout(refreshCandidates, pollIntervalMs);
 
             return;
         }
@@ -245,6 +247,8 @@ if (liveCandidates?.hasAttribute('data-poll')) {
         }
 
         const checkedIds = [...section.querySelectorAll('input[name="application_ids[]"]:checked')].map((input) => input.value);
+        const openTraceIds = [...section.querySelectorAll('details[data-trace-id][open]')].map((el) => el.dataset.traceId);
+        const closedTraceIds = [...section.querySelectorAll('details[data-trace-id]:not([open])')].map((el) => el.dataset.traceId);
         const focusedId = document.activeElement?.id;
 
         section.querySelectorAll('[data-live]').forEach((region) => {
@@ -259,6 +263,20 @@ if (liveCandidates?.hasAttribute('data-poll')) {
             }
         });
 
+        openTraceIds.forEach((id) => {
+            const detail = section.querySelector(`details[data-trace-id="${id}"]`);
+            if (detail) {
+                detail.open = true;
+            }
+        });
+
+        closedTraceIds.forEach((id) => {
+            const detail = section.querySelector(`details[data-trace-id="${id}"]`);
+            if (detail) {
+                detail.open = false;
+            }
+        });
+
         if (focusedId) {
             document.getElementById(focusedId)?.focus();
         }
@@ -266,9 +284,9 @@ if (liveCandidates?.hasAttribute('data-poll')) {
         document.dispatchEvent(new CustomEvent('candidates:updated'));
 
         if (fresh.hasAttribute('data-poll')) {
-            setTimeout(refreshCandidates, 3000);
+            setTimeout(refreshCandidates, pollIntervalMs);
         }
     };
 
-    setTimeout(refreshCandidates, 3000);
+    setTimeout(refreshCandidates, pollIntervalMs);
 }

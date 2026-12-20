@@ -55,7 +55,14 @@ class JobPostingController extends Controller
     {
         Gate::authorize('view', $jobPosting);
 
-        $applications = $jobPosting->applications()->with('documents')->latest()->paginate(15)->withQueryString();
+        $applications = $jobPosting->applications()
+            ->with([
+                'documents',
+                'aiScreenings' => fn ($query) => $query->latest('id'),
+            ])
+            ->latest()
+            ->paginate(15)
+            ->withQueryString();
 
         return view('job-postings.show', [
             'jobPosting' => $jobPosting->loadCount('applications'),

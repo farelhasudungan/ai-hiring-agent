@@ -9,6 +9,7 @@ use App\Services\Ai\AiService;
 use App\Services\Screening\Exceptions\InvalidScreeningResponseException;
 use DomainException;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use RuntimeException;
 use Throwable;
 
@@ -21,10 +22,9 @@ class CandidateScreeningService
     ) {}
 
     /**
-     * Sends the job requirements and every parsed candidate document (resume,
-     * cover letter, sheet data, ...) to the company's AI and stores
-     * the outcome. The raw AI reply is always kept as Markdown, even when it
-     * cannot be parsed.
+     * Runs the 3-agent screening pipeline (`ResumeParserAgent` -> `CandidateScoringAgent`
+     * -> `HiringRecommendationAgent`) and persists real-time `pipeline_trace` progress
+     * after every stage transition so the Job Analyzer UI reflects live progress.
      *
      * @throws DomainException when the company has no AI provider.
      * @throws InvalidScreeningResponseException when the reply lacks the core fields.
@@ -44,34 +44,125 @@ class CandidateScreeningService
         }
 
         $startedAt = now();
-        $userPrompt = $this->prompts->userPrompt(
-            $application,
-            $application->combinedDocumentText(ScreeningPromptBuilder::MAX_RESUME_CHARACTERS),
-        );
+        $stage1Start = microtime(true);
+
+        $trace = [
+            [
+                'key' => 'resume_parser',
+                'agent' => 'ResumeParserAgent',
+                'tool' => 'parse_documents',
+                'label' => 'Extract and consolidate resume documents',
+                'status' => 'running',
+                'duration_ms' => null,
+                'summary' => 'Reading parsed candidate documents…',
+            ],
+            [
+                'key' => 'candidate_scoring',
+                'agent' => 'CandidateScoringAgent',
+                'tool' => 'evaluate_rubric',
+                'label' => 'Evaluate match against job requirements',
+                'status' => 'pending',
+                'duration_ms' => null,
+                'summary' => 'Waiting for document extraction',
+            ],
+            [
+                'key' => 'hiring_recommendation',
+                'agent' => 'HiringRecommendationAgent',
+                'tool' => 'synthesize_recommendation',
+                'label' => 'Synthesize score, skill gaps, and recommendation',
+                'status' => 'pending',
+                'duration_ms' => null,
+                'summary' => 'Waiting for rubric evaluation',
+            ],
+        ];
 
         $screening = AiScreening::create([
             'application_id' => $application->id,
             'job_id' => $application->job_id,
             'document_id' => $document->id,
-            'model_name' => $application->company->aiProviderSettings()->first()?->model ?? 'unconfigured',
+            'model_name' => $this->ai->defaultModelFor($application->company),
             'status' => 'running',
-            'prompt_text' => $userPrompt,
+            'prompt_text' => '',
+            'pipeline_trace' => $trace,
             'started_at' => $startedAt,
         ]);
 
         $application->update(['status' => 'analyzing', 'latest_ai_status' => 'running']);
+        $activeStageIndex = 0;
 
         try {
+            // Stage 1: ResumeParserAgent — consolidate candidate documents & build prompt payload.
+            $combinedText = $application->combinedDocumentText(ScreeningPromptBuilder::MAX_RESUME_CHARACTERS);
+            $userPrompt = $this->prompts->userPrompt($application, $combinedText);
+            $stage1Ms = max(1, (int) round((microtime(true) - $stage1Start) * 1000));
+
+            $docCount = $application->documents->count();
+            $trace[0]['status'] = 'success';
+            $trace[0]['duration_ms'] = $stage1Ms;
+            $trace[0]['summary'] = sprintf(
+                'Consolidated %d %s (%s chars).',
+                $docCount,
+                $docCount === 1 ? 'document' : 'documents',
+                number_format(mb_strlen($combinedText)),
+            );
+
+            // Stage 2: CandidateScoringAgent — evaluate candidate via AI provider.
+            $activeStageIndex = 1;
+            $stage2Start = microtime(true);
+            $trace[1]['status'] = 'running';
+            $trace[1]['summary'] = 'Evaluating criteria with '.$screening->model_name.'…';
+
+            $screening->update([
+                'prompt_text' => $userPrompt,
+                'pipeline_trace' => $trace,
+            ]);
+
             $response = $this->ai->complete($application->company, $this->prompts->systemPrompt(), $userPrompt, 1500);
+            $stage2Ms = max(1, (int) round((microtime(true) - $stage2Start) * 1000));
 
             $path = $screening->summaryPathForStorage();
             Storage::disk('local')->put($path, $response->text);
-            $screening->update(['model_name' => $response->model, 'summary_path' => $path, 'raw_response' => $response->text]);
+
+            $trace[1]['status'] = 'success';
+            $trace[1]['duration_ms'] = $stage2Ms;
+            $trace[1]['summary'] = "Evaluation completed by {$response->model}.";
+
+            if ($response->reasoning !== null && trim($response->reasoning) !== '') {
+                $trace[1]['reasoning'] = trim($response->reasoning);
+            }
+
+            // Stage 3: HiringRecommendationAgent — parse & synthesize structured score + recommendation.
+            $activeStageIndex = 2;
+            $stage3Start = microtime(true);
+            $trace[2]['status'] = 'running';
+            $trace[2]['summary'] = 'Validating score, matched skills, and risk flags…';
+
+            $screening->update([
+                'model_name' => $response->model,
+                'summary_path' => $path,
+                'raw_response' => $response->text,
+                'pipeline_trace' => $trace,
+            ]);
 
             $result = $this->parser->parse($response->text);
+            $stage3Ms = max(1, (int) round((microtime(true) - $stage3Start) * 1000));
+
+            $trace[2]['status'] = 'success';
+            $trace[2]['duration_ms'] = $stage3Ms;
+            $trace[2]['summary'] = sprintf(
+                'Score %d/100 (%s) · %d matched, %d missing skills.',
+                $result->score,
+                str_replace('_', ' ', $result->recommendation),
+                count($result->matchedSkills),
+                count($result->missingSkills),
+            );
         } catch (Throwable $exception) {
+            $trace[$activeStageIndex]['status'] = 'failed';
+            $trace[$activeStageIndex]['summary'] = Str::limit($exception->getMessage() ?: 'Stage failed to complete.', 180);
+
             $screening->update([
                 'status' => 'failed',
+                'pipeline_trace' => $trace,
                 'error_message' => $exception->getMessage(),
                 'completed_at' => now(),
                 'duration_ms' => (int) $startedAt->diffInMilliseconds(now()),
@@ -85,6 +176,7 @@ class CandidateScreeningService
             'match_score' => $result->score,
             'recommendation' => $result->recommendation,
             'parsed_response' => $result->payload,
+            'pipeline_trace' => $trace,
             'matched_skills' => $result->matchedSkills,
             'missing_skills' => $result->missingSkills,
             'risk_flags' => $result->riskFlags,

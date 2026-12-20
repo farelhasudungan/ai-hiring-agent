@@ -19,6 +19,7 @@ use Illuminate\Support\Facades\Storage;
     'input_snapshot',
     'raw_response',
     'parsed_response',
+    'pipeline_trace',
     'match_score',
     'recommendation',
     'summary_path',
@@ -48,6 +49,7 @@ class AiScreening extends Model
         return [
             'input_snapshot' => 'array',
             'parsed_response' => 'array',
+            'pipeline_trace' => 'array',
             'match_score' => 'integer',
             'candidate_skills' => 'array',
             'matched_skills' => 'array',

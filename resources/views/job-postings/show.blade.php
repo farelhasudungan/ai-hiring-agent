@@ -81,8 +81,11 @@
                         @endcan
                         <ul class="flex flex-col divide-y divide-line/60">
                             @foreach ($applications as $application)
-                                @php($canScreen = in_array($application->status, \App\Models\Application::SELECTABLE_STATUSES, true) && $application->documents->contains(fn ($document) => $document->parsing_status === 'success' && $document->parsed_text !== null))
-                                @php($displayName = $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id)
+                                @php
+                                    $canScreen = in_array($application->status, \App\Models\Application::SELECTABLE_STATUSES, true) && $application->documents->contains(fn ($document) => $document->parsing_status === 'success' && $document->parsed_text !== null);
+                                    $displayName = $application->full_name ?? $application->documents->first()?->origin_name ?? $application->documents->first()?->file_name ?? 'Candidate #'.$application->id;
+                                    $latestScreening = $application->aiScreenings->first();
+                                @endphp
                                 <li class="group flex items-center gap-4 rounded-xl px-3 py-3 transition-colors duration-200 hover:bg-fill/60">
                                     @can('update', $jobPosting)
                                         <input type="checkbox" name="application_ids[]" value="{{ $application->id }}" id="application-{{ $application->id }}" @disabled(! $canScreen) class="size-5 rounded border-line accent-brand disabled:opacity-40" aria-label="Select {{ $application->full_name ?? 'candidate '.$application->id }}">
@@ -95,7 +98,7 @@
                                     @if ($application->latest_match_score !== null)
                                         <x-badge :tone="$scoreTone((int) $application->latest_match_score)" class="tabular-nums">{{ $application->latest_match_score }}/100</x-badge>
                                     @endif
-                                    <x-application-status :status="$application->status" />
+                                    <x-application-status :status="$application->status" :screening="$latestScreening" />
                                     <x-icon name="chevron-right" class="hidden size-4 shrink-0 text-subtle transition duration-200 group-hover:translate-x-0.5 sm:block" />
                                 </li>
                             @endforeach

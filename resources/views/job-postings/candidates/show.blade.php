@@ -12,11 +12,11 @@
 @endphp
 
 <x-dashboard-layout :title="$name">
-    <div class="flex flex-col gap-8">
+    <div class="flex flex-col gap-8" data-live-candidates @if (in_array($application->status, \App\Models\Application::IN_PROGRESS_STATUSES, true)) data-poll @endif>
         <x-page-header :title="$name" :back="route('job-postings.show', $jobPosting)" :backLabel="$jobPosting->title">
             <x-slot:meta>
-                <div class="flex flex-wrap items-center gap-3">
-                    <x-application-status :status="$application->status" />
+                <div class="flex flex-wrap items-center gap-3" data-live="candidate-meta">
+                    <x-application-status :status="$application->status" :screening="$screening" />
                     @if ($screening?->recommendation)
                         <x-badge :tone="$recommendationTones[$screening->recommendation] ?? 'neutral'" class="capitalize">{{ str_replace('_', ' ', $screening->recommendation) }}</x-badge>
                     @endif
@@ -41,14 +41,28 @@
         @error('screening')<p role="alert" class="flex items-start gap-2 rounded-xl border border-danger-line bg-danger-bg px-5 py-4 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-4 shrink-0" />{{ $message }}</p>@enderror
 
         <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
-            <div class="flex min-w-0 flex-col gap-6">
-                @if ($screening === null)
+            <div class="flex min-w-0 flex-col gap-6" data-live="candidate-screening">
+                @if ($application->status === 'analyzing' || $screening?->status === 'running')
+                    <section class="card flex flex-col gap-3 p-6 sm:p-8" aria-labelledby="screening-live-heading">
+                        <div class="flex flex-wrap items-center justify-between gap-3">
+                            <h2 id="screening-live-heading" class="inline-flex items-center gap-2 text-base font-medium text-ink">
+                                <span class="size-2 animate-pulse-dot rounded-full bg-brand" aria-hidden="true"></span>
+                                Analyzing candidate…
+                            </h2>
+                            <span class="text-xs text-muted">Updating live</span>
+                        </div>
+                        <x-pipeline-trace :screening="$screening" :application="$application" :open="true" :trace-id="'detail-trace-'.$application->id" />
+                    </section>
+                @elseif ($screening === null)
                     <x-empty-state icon="sparkles" title="Not screened yet">This candidate has not been screened by AI yet.</x-empty-state>
                 @elseif ($screening->status === 'success')
                     <section class="card flex flex-col gap-6 p-6 sm:p-8" aria-labelledby="screening-heading">
-                        <div class="flex flex-wrap items-center justify-between gap-4">
-                            <h2 id="screening-heading" class="inline-flex items-center gap-2 text-lg font-medium"><x-icon name="sparkles" class="size-5 text-brand-fg" />AI screening</h2>
-                            <p class="text-xs text-muted">{{ $screening->model_name }} · {{ $screening->completed_at?->format('d M Y H:i') }}</p>
+                        <div class="flex flex-col gap-2">
+                            <div class="flex flex-wrap items-center justify-between gap-4">
+                                <h2 id="screening-heading" class="inline-flex items-center gap-2 text-lg font-medium"><x-icon name="sparkles" class="size-5 text-brand-fg" />AI screening</h2>
+                                <p class="text-xs text-muted">{{ $screening->model_name }}@if ($screening->completed_at) · <x-local-time :value="$screening->completed_at" />@endif</p>
+                            </div>
+                            <x-pipeline-trace :screening="$screening" :application="$application" :open="false" :trace-id="'detail-trace-'.$application->id" />
                         </div>
 
                         <div class="flex flex-wrap items-center gap-6">
@@ -82,7 +96,10 @@
                         <p class="flex items-start gap-2 rounded-xl bg-fill px-4 py-3 text-xs text-muted"><x-icon name="info" class="mt-0.5 size-4 shrink-0" />AI output is a recommendation only. The hiring decision stays with you.</p>
                     </section>
                 @else
-                    <p role="alert" class="flex items-start gap-3 rounded-2xl border border-danger-line bg-danger-bg p-6 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-5 shrink-0" />The last AI screening failed: {{ $screening->error_message ?? 'unknown error' }}</p>
+                    <div class="flex flex-col gap-4">
+                        <p role="alert" class="flex items-start gap-3 rounded-2xl border border-danger-line bg-danger-bg p-6 text-sm text-danger-fg"><x-icon name="alert-circle" class="mt-0.5 size-5 shrink-0" />The last AI screening failed: {{ $screening->error_message ?? 'unknown error' }}</p>
+                        <x-pipeline-trace :screening="$screening" :application="$application" :open="true" :trace-id="'detail-trace-'.$application->id" />
+                    </div>
                 @endif
 
                 @if ($screening?->summaryMarkdown())
@@ -102,7 +119,7 @@
                     <dl class="flex flex-col gap-4">
                         <div class="flex items-start gap-3"><x-icon name="mail" class="mt-0.5 size-4 shrink-0 text-subtle" /><div class="min-w-0"><dt class="text-xs text-muted">Email</dt><dd class="text-sm font-medium wrap-anywhere">{{ $application->email ?? 'Not extracted yet' }}</dd></div></div>
                         <div class="flex items-start gap-3"><x-icon name="phone" class="mt-0.5 size-4 shrink-0 text-subtle" /><div><dt class="text-xs text-muted">Phone</dt><dd class="text-sm font-medium">{{ $application->phone ?? 'Not extracted yet' }}</dd></div></div>
-                        <div class="flex items-start gap-3"><x-icon name="calendar" class="mt-0.5 size-4 shrink-0 text-subtle" /><div><dt class="text-xs text-muted">Submitted</dt><dd class="text-sm font-medium">{{ $application->submitted_at?->format('d M Y H:i') }}</dd></div></div>
+                        <div class="flex items-start gap-3"><x-icon name="calendar" class="mt-0.5 size-4 shrink-0 text-subtle" /><div><dt class="text-xs text-muted">Submitted</dt><dd class="text-sm font-medium"><x-local-time :value="$application->submitted_at" /></dd></div></div>
                     </dl>
                     @if ($application->documents->isNotEmpty())
                         <ul class="flex flex-col gap-2 border-t border-line pt-4">
@@ -138,7 +155,7 @@
                         <div class="flex flex-col gap-1">
                             <h2 id="decision-heading" class="text-lg font-medium">Recruiter decision</h2>
                             @if ($application->reviewed_at)
-                                <p class="text-xs text-muted">Decided by {{ $application->reviewer?->name ?? 'a former user' }} · {{ $application->reviewed_at->format('d M Y H:i') }}</p>
+                                <p class="text-xs text-muted">Decided by {{ $application->reviewer?->name ?? 'a former user' }} · <x-local-time :value="$application->reviewed_at" /></p>
                             @endif
                         </div>
 
