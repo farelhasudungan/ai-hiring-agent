@@ -280,16 +280,181 @@ if (root) {
         const avatar = element('span', 'flex size-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-paper', 'R');
         avatar.setAttribute('aria-hidden', 'true');
 
-        const body = element('div', 'flex min-w-0 flex-1 flex-col gap-4');
+        const body = element('div', 'flex min-w-0 flex-1 flex-col gap-3');
+        const trace = element('div', 'hidden');
         const bubble = element('div', 'flex flex-col gap-3 text-base leading-relaxed wrap-anywhere');
         const cards = element('div', 'flex flex-col gap-2');
         const actions = element('div', 'flex items-center gap-1');
 
-        body.append(bubble, cards, actions);
+        body.append(trace, bubble, cards, actions);
         row.append(avatar, body);
         list.append(row);
 
-        return { bubble, cards, actions };
+        return { trace, bubble, cards, actions };
+    };
+
+    const formatWorkedDuration = (ms) => {
+        const seconds = Math.max(1, Math.round((Number(ms) || 0) / 1000));
+
+        if (seconds >= 60) {
+            return `${Math.round(seconds / 60)}m`;
+        }
+
+        return `${seconds}s`;
+    };
+
+    const summarizeReasoningTitle = (text) => {
+        const cleaned = text
+            .replace(/^\s*#{1,6}\s+/gm, '')
+            .replace(/\*\*/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        let stripped = cleaned;
+
+        for (let pass = 0; pass < 3; pass++) {
+            const next = stripped.replace(/^(okay|ok|alright|well|hmm+|so|wait|let'?s see|let me see|let me think)[,.\s:;!-]+/i, '').trim();
+
+            if (next === stripped || next === '') {
+                break;
+            }
+
+            stripped = next;
+        }
+
+        const sentences = stripped.match(/[^.!?]+[.!?]?/g)?.map((part) => part.trim()).filter(Boolean) ?? [];
+        let title = sentences[0] ?? stripped;
+
+        if (title.length < 20 && sentences[1]) {
+            title = `${title} ${sentences[1]}`;
+        }
+
+        title = title.replace(/[.!?]+$/, '').trim();
+
+        if (title.length > 88) {
+            title = `${title.slice(0, 88).replace(/\s+\S*$/, '').trim()}…`;
+        }
+
+        if (title === '') {
+            return 'AI reasoning';
+        }
+
+        return title.charAt(0).toUpperCase() + title.slice(1);
+    };
+
+    const renderToolTrace = (container, steps, { openByDefault = false, running = false, workedMs = null, collapseIfUntouched = false } = {}) => {
+        if (!Array.isArray(steps) || steps.length === 0) {
+            container.className = 'hidden';
+            container.replaceChildren();
+
+            return;
+        }
+
+        const existingDetails = container.querySelector(':scope > details');
+        const openReasoningKeys = new Set(
+            [...container.querySelectorAll('details[data-reasoning-key][open]')].map((node) => node.dataset.reasoningKey),
+        );
+        const userToggled = existingDetails?.dataset.userToggled === 'true';
+        const shouldBeOpen = collapseIfUntouched && !userToggled
+            ? false
+            : (existingDetails ? existingDetails.open : openByDefault);
+        const hasRunningStep = running || steps.some((step) => step.status === 'running');
+
+        const derivedMs = workedMs
+            ?? steps.find((step) => typeof step.worked_ms === 'number')?.worked_ms
+            ?? steps.reduce((sum, step) => sum + (Number(step.duration_ms) || 0), 0);
+
+        const details = element('details', 'group/trace');
+        details.open = shouldBeOpen;
+
+        if (userToggled) {
+            details.dataset.userToggled = 'true';
+        }
+
+        const summary = element('summary', 'inline-flex cursor-pointer list-none items-center gap-1.5 text-sm text-muted transition hover:text-ink select-none');
+        summary.addEventListener('click', () => {
+            details.dataset.userToggled = 'true';
+        });
+
+        if (hasRunningStep) {
+            summary.append(element('span', 'size-1.5 shrink-0 animate-pulse-dot rounded-full bg-brand'));
+            summary.append(element('span', '', 'Working…'));
+        } else {
+            summary.append(element('span', '', `Worked for ${formatWorkedDuration(derivedMs)}`));
+        }
+
+        summary.append(icon('chevron-down', 'size-3.5 shrink-0 text-muted transition-transform duration-200 group-open/trace:rotate-180'));
+        details.append(summary);
+
+        const body = element('div', 'mt-2.5 flex flex-col gap-2.5');
+        const seenReasoning = new Set();
+
+        const appendReasoning = (text) => {
+            const trimmed = typeof text === 'string' ? text.trim() : '';
+
+            if (trimmed === '' || seenReasoning.has(trimmed)) {
+                return;
+            }
+
+            seenReasoning.add(trimmed);
+
+            const reasoningKey = `${seenReasoning.size}:${trimmed.slice(0, 48)}`;
+            const thoughtDetails = element('details', 'group/thought');
+            thoughtDetails.dataset.reasoningKey = reasoningKey;
+            thoughtDetails.open = openReasoningKeys.has(reasoningKey);
+
+            const thoughtSummary = element('summary', 'inline-flex max-w-full cursor-pointer list-none items-start gap-2.5 text-sm text-muted transition hover:text-ink select-none');
+            thoughtSummary.append(icon('sparkles', 'mt-0.5 size-4 shrink-0 text-muted/80'));
+            thoughtSummary.append(element('span', 'min-w-0 leading-snug wrap-anywhere', summarizeReasoningTitle(trimmed)));
+            thoughtSummary.append(icon('chevron-down', 'mt-1 size-3.5 shrink-0 text-muted/70 transition-transform duration-200 group-open/thought:rotate-180'));
+
+            const thoughtBody = element('p', 'mt-2 ml-2 border-l-2 border-line pl-3 text-xs leading-relaxed text-muted whitespace-pre-wrap wrap-anywhere', trimmed);
+
+            thoughtDetails.append(thoughtSummary, thoughtBody);
+            body.append(thoughtDetails);
+        };
+
+        steps.forEach((step) => {
+            if (step.type === 'reasoning') {
+                appendReasoning(step.content ?? step.text);
+
+                return;
+            }
+
+            if (step.reasoning) {
+                appendReasoning(step.reasoning);
+            }
+
+            const row = element('div', 'flex items-start gap-2.5 text-sm text-muted');
+
+            if (step.status === 'running') {
+                const dotWrap = element('span', 'mt-1.5 flex size-4 shrink-0 items-center justify-center');
+                dotWrap.append(element('span', 'size-2 animate-pulse-dot rounded-full bg-brand'));
+                row.append(dotWrap);
+            } else {
+                row.append(icon(step.status === 'failed' ? 'error' : 'bot', `mt-0.5 size-4 shrink-0 ${step.status === 'failed' ? 'text-danger-fg' : 'text-muted/80'}`));
+            }
+
+            const line = step.status === 'running'
+                ? (step.label ?? 'Working…')
+                : (step.summary ?? step.label ?? 'Completed step');
+
+            const textWrap = element('span', 'min-w-0 leading-snug wrap-anywhere');
+
+            if (step.name) {
+                textWrap.append(element('code', 'rounded bg-fill px-1.5 py-0.5 font-mono text-xs text-ink', step.name));
+                textWrap.append(document.createTextNode(` · ${line}`));
+            } else {
+                textWrap.textContent = line;
+            }
+
+            row.append(textWrap);
+            body.append(row);
+        });
+
+        details.append(body);
+        container.className = 'block';
+        container.replaceChildren(details);
     };
 
     const showThinking = (bubble, label = 'Thinking…') => {
@@ -433,8 +598,10 @@ if (root) {
 
             const reader = response.body.getReader();
             const decoder = new TextDecoder();
+            const startedAt = performance.now();
             let buffer = '';
             let text = '';
+            const liveTools = [];
 
             while (true) {
                 const { done, value } = await reader.read();
@@ -449,13 +616,34 @@ if (root) {
                 buffer = parsed.rest;
 
                 parsed.events.forEach(({ event: name, data }) => {
-                    if (name === 'tool') {
+                    if (name === 'reasoning') {
+                        liveTools.push({ type: 'reasoning', content: data.text });
+                        renderToolTrace(answer.trace, liveTools, { openByDefault: true, running: true });
+                    } else if (name === 'tool') {
+                        liveTools.push(data);
+                        renderToolTrace(answer.trace, liveTools, { openByDefault: true, running: true });
                         showThinking(answer.bubble, data.label);
+                    } else if (name === 'tool_result') {
+                        const existingIndex = liveTools.findIndex((item) => item.type !== 'reasoning' && item.step === data.step);
+                        if (existingIndex >= 0) {
+                            liveTools[existingIndex] = data;
+                        } else {
+                            liveTools.push(data);
+                        }
+                        renderToolTrace(answer.trace, liveTools, { running: true });
                     } else if (name === 'candidates') {
                         addCards(answer.cards, data.candidates);
                     } else if (name === 'chunk') {
                         text += data.text;
                         renderMarkdown(answer.bubble, text);
+                    } else if (name === 'done') {
+                        if (liveTools.length > 0) {
+                            renderToolTrace(answer.trace, liveTools, {
+                                running: false,
+                                workedMs: data.worked_ms ?? (performance.now() - startedAt),
+                                collapseIfUntouched: true,
+                            });
+                        }
                     } else if (name === 'fallback') {
                         useFallbackModel(data);
                     } else if (name === 'error') {
@@ -479,11 +667,12 @@ if (root) {
     };
 
     JSON.parse(document.getElementById('chat-history')?.textContent ?? '[]').forEach((message) => {
-        const { bubble, cards, actions } = addMessage(message.role);
+        const { trace, bubble, cards, actions } = addMessage(message.role);
 
         if (message.role === 'user') {
             bubble.textContent = message.content;
         } else {
+            renderToolTrace(trace, message.tool_calls ?? [], { openByDefault: false });
             renderMarkdown(bubble, message.content);
             addCards(cards, message.candidates ?? []);
             addCopyButton(actions, () => message.content);

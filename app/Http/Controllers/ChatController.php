@@ -9,6 +9,7 @@ use App\Models\Application;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
 use App\Models\Company;
+use App\Services\Ai\AiProviderManager;
 use App\Services\Ai\Exceptions\AiProviderException;
 use App\Services\Chat\CandidateChatService;
 use DomainException;
@@ -35,8 +36,8 @@ class ChatController extends Controller
             'jobPostings' => $company->jobPostings()->orderBy('title')->get(['id', 'title']),
             'selectedJobId' => $request->integer('job') ?: null,
             'aiSettings' => $this->aiSettingOptions($company),
-            'selectedAiSettingId' => $request->integer('ai_setting_id') ?: null,
-            'hasAiProvider' => $company->aiProviderSettings()->exists(),
+            'selectedAiSettingId' => $this->normalizeSelectedAiSetting($request->input('ai_setting_id')),
+            'hasAiProvider' => $company->hasAiProvider(),
         ]);
     }
 
@@ -81,6 +82,7 @@ class ChatController extends Controller
             'messages' => $messages->map(fn (ChatMessage $message): array => [
                 'role' => $message->role,
                 'content' => $message->content,
+                'tool_calls' => array_values(is_array($message->tool_calls) ? $message->tool_calls : []),
                 'candidates' => collect($message->candidate_ids ?? [])
                     ->map(fn (int $id) => $applications->get($id))
                     ->filter()
@@ -90,7 +92,7 @@ class ChatController extends Controller
             ])->all(),
             'aiSettings' => $this->aiSettingOptions($request->user()->company),
             'selectedAiSettingId' => session('chat_ai_setting_id'),
-            'hasAiProvider' => $request->user()->company->aiProviderSettings()->exists(),
+            'hasAiProvider' => $request->user()->company->hasAiProvider(),
             'maxLength' => StoreChatMessageRequest::MAX_LENGTH,
         ]);
     }
@@ -110,7 +112,7 @@ class ChatController extends Controller
      */
     public function storeMessage(StoreChatMessageRequest $request, ChatConversation $conversation, CandidateChatService $chat): StreamedResponse|JsonResponse
     {
-        if (! $conversation->company->aiProviderSettings()->exists()) {
+        if (! $conversation->company->hasAiProvider()) {
             return response()->json(['message' => 'Set up an AI provider in AI settings before using the chat.'], 422);
         }
 
@@ -123,7 +125,7 @@ class ChatController extends Controller
             $conversation->update(['title' => Str::limit($question->content, 60)]);
         }
 
-        $preferredSettingId = $request->validated('ai_setting_id');
+        $preferredSettingId = $this->normalizeSelectedAiSetting($request->validated('ai_setting_id'));
 
         return response()->stream(function () use ($chat, $conversation, $question, $preferredSettingId): void {
             // An agent loop makes several provider calls, so allow more than one request's time.
@@ -147,15 +149,32 @@ class ChatController extends Controller
     }
 
     /**
-     * The company's AI models the recruiter can pick in the chat.
+     * The company's AI models (including the server default) in the exact order
+     * configured in AI settings.
      *
-     * @return list<array{id: int, label: string}>
+     * @return list<array{id: string, label: string}>
      */
     private function aiSettingOptions(Company $company): array
     {
-        return $company->aiProviderSettings()->get()
-            ->map(fn (AiProviderSetting $setting): array => ['id' => $setting->id, 'label' => $setting->label()])
+        return app(AiProviderManager::class)->orderedSettingsFor($company)
+            ->map(fn (AiProviderSetting $setting): array => [
+                'id' => $setting->exists ? (string) $setting->id : AiProviderManager::DEFAULT_KEY,
+                'label' => $setting->exists ? $setting->label() : $setting->label().' (Default)',
+            ])
             ->all();
+    }
+
+    private function normalizeSelectedAiSetting(mixed $value): int|string|null
+    {
+        if ($value === AiProviderManager::DEFAULT_KEY) {
+            return AiProviderManager::DEFAULT_KEY;
+        }
+
+        if (is_numeric($value) && (int) $value > 0) {
+            return (int) $value;
+        }
+
+        return null;
     }
 
     /**

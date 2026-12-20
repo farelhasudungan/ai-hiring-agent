@@ -447,3 +447,81 @@ test('the conversation page offers delete buttons with their confirmation dialog
         ->assertSee('data-chat-delete="'.route('chat.destroy', $conversation).'"', false)
         ->assertSee('id="chat-delete-dialog"', false);
 });
+
+test('chat streams tool and tool_result execution traces and exposes tool_calls in chat history', function () {
+    $user = chatUser();
+    candidateFor($user->company, 'Jane Laravel', 'Senior Laravel developer.', score: 88, experience: 5);
+    $conversation = ChatConversation::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    fakeAgent([
+        ['tool' => 'search_candidates', 'args' => ['skills' => ['Laravel']]],
+        ['text' => 'done'],
+    ], 'Jane is a strong match.');
+
+    $stream = $this->actingAs($user)->post(route('chat.messages.store', $conversation), ['message' => 'Find Laravel candidates'])
+        ->assertOk()
+        ->streamedContent();
+
+    expect($stream)
+        ->toContain('event: tool')
+        ->toContain('event: tool_result')
+        ->toContain('"agent":"CandidateScoringAgent"')
+        ->toContain('"status":"success"')
+        ->toContain('"duration_ms":')
+        ->toContain('"worked_ms":');
+
+    $assistant = $conversation->messages()->where('role', 'assistant')->sole();
+
+    expect($assistant->tool_calls)->toHaveCount(1)
+        ->and($assistant->tool_calls[0]['agent'])->toBe('CandidateScoringAgent')
+        ->and($assistant->tool_calls[0]['name'])->toBe('search_candidates')
+        ->and($assistant->tool_calls[0]['status'])->toBe('success')
+        ->and($assistant->tool_calls[0]['duration_ms'])->toBeInt()
+        ->and($assistant->tool_calls[0]['worked_ms'])->toBeInt()
+        ->and($assistant->tool_calls[0]['summary'])->toBe('Found 1 matching candidate');
+
+    $response = $this->actingAs($user)->get(route('chat.show', $conversation))->assertOk();
+    $html = $response->getContent();
+
+    expect(preg_match('/<script type="application\/json" id="chat-history">(.*?)<\/script>/s', $html, $matches))->toBe(1);
+    $history = json_decode($matches[1], true, flags: JSON_THROW_ON_ERROR);
+    $assistantEntry = collect($history)->firstWhere('role', 'assistant');
+
+    expect($assistantEntry['tool_calls'])->toHaveCount(1)
+        ->and($assistantEntry['tool_calls'][0]['agent'])->toBe('CandidateScoringAgent')
+        ->and($assistantEntry['tool_calls'][0]['name'])->toBe('search_candidates')
+        ->and($assistantEntry['tool_calls'][0]['worked_ms'])->toBeInt();
+});
+
+test('chat captures LLM reasoning blocks from Senopati and persists them in the dropdown trace', function () {
+    $user = chatUser(withProvider: false);
+    AiProviderSetting::factory()->for($user->company)->forProvider('senopati', 'qwen3:14b')->create(['api_key' => 'senopati-secret']);
+    $conversation = ChatConversation::factory()->create(['company_id' => $user->company_id, 'user_id' => $user->id]);
+
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'choices' => [[
+                'message' => [
+                    'content' => "<think>Checking candidate query context before answering.</think>\nHello, I can help you search candidates.",
+                ],
+            ]],
+        ]),
+    ]);
+
+    $stream = $this->actingAs($user)->post(route('chat.messages.store', $conversation), ['message' => 'Hello'])
+        ->assertOk()
+        ->streamedContent();
+
+    expect($stream)
+        ->toContain('event: reasoning')
+        ->toContain('Checking candidate query context before answering.')
+        ->toContain('event: done');
+
+    $assistant = $conversation->messages()->where('role', 'assistant')->sole();
+
+    expect($assistant->content)->toBe('Hello, I can help you search candidates.')
+        ->and($assistant->tool_calls)->toHaveCount(1)
+        ->and($assistant->tool_calls[0]['type'])->toBe('reasoning')
+        ->and($assistant->tool_calls[0]['content'])->toBe('Checking candidate query context before answering.')
+        ->and($assistant->tool_calls[0]['worked_ms'])->toBeInt();
+});

@@ -16,4 +16,7 @@
     <span data-toast-icon="close"><x-icon name="x" class="size-4" /></span>
     <span data-toast-icon="copy"><x-icon name="copy" class="size-3.5" /></span>
     <span data-toast-icon="check"><x-icon name="check" class="size-3.5" /></span>
+    <span data-toast-icon="chevron-down"><x-icon name="chevron-down" class="size-3.5" /></span>
+    <span data-toast-icon="bot"><x-icon name="bot" class="size-4" /></span>
+    <span data-toast-icon="sparkles"><x-icon name="sparkles" class="size-4" /></span>
 </template>

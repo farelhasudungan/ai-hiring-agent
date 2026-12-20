@@ -5,6 +5,7 @@ namespace App\Services\Chat;
 use App\Models\Application;
 use App\Models\ChatConversation;
 use App\Models\ChatMessage;
+use App\Services\Ai\AiProviderManager;
 use App\Services\Ai\AiService;
 use App\Services\Ai\Data\ChatTurn;
 use App\Services\Ai\Exceptions\AiProviderException;
@@ -45,7 +46,7 @@ class CandidateChatService
      *
      * @throws AiProviderException
      */
-    public function respond(ChatConversation $conversation, ChatMessage $question, ?int $preferredSettingId = null): Generator
+    public function respond(ChatConversation $conversation, ChatMessage $question, int|string|null $preferredSettingId = null): Generator
     {
         $company = $conversation->company;
         $history = $conversation->messages()
@@ -66,10 +67,12 @@ class CandidateChatService
         $context = new ChatToolContext($company, $conversation->job_id);
         $system = $this->prompts->agentSystemPrompt($conversation->job?->title);
 
+        $startedAt = microtime(true);
         $gathered = [];
         $toolLog = [];
         $applicationIds = [];
         $directAnswer = null;
+        $toolStep = 0;
 
         for ($step = 0; $step < self::MAX_STEPS; $step++) {
             $response = $this->ai->chat($company, $system, $turns, $this->tools->definitions(), self::STEP_MAX_TOKENS, $preferredSettingId);
@@ -78,27 +81,74 @@ class CandidateChatService
                 yield $event;
             }
 
+            $stepReasoning = $response->reasoning !== null && trim($response->reasoning) !== ''
+                ? trim($response->reasoning)
+                : null;
+
+            if ($stepReasoning !== null) {
+                yield ['event' => 'reasoning', 'data' => [
+                    'step' => $step + 1,
+                    'text' => $stepReasoning,
+                ]];
+            }
+
             if (! $response->wantsTools()) {
                 $directAnswer = $response->text;
+
+                if ($stepReasoning !== null) {
+                    $toolLog[] = [
+                        'type' => 'reasoning',
+                        'content' => $stepReasoning,
+                    ];
+                }
 
                 break;
             }
 
             $turns[] = $response->toTurn();
 
-            foreach ($response->toolCalls as $call) {
+            foreach ($response->toolCalls as $callIndex => $call) {
+                $toolStep++;
                 $tool = $this->tools->find($call->name);
+                $label = $tool?->label() ?? 'Working…';
+                $agent = $this->agentNameForTool($call->name);
 
-                yield ['event' => 'tool', 'data' => ['name' => $call->name, 'label' => $tool?->label() ?? 'Working…']];
+                yield ['event' => 'tool', 'data' => [
+                    'type' => 'tool',
+                    'step' => $toolStep,
+                    'agent' => $agent,
+                    'name' => $call->name,
+                    'label' => $label,
+                    'arguments' => $call->arguments,
+                    'status' => 'running',
+                ]];
 
+                $toolStart = microtime(true);
                 $result = $tool?->execute($context, $call->arguments)
                     ?? Tools\ChatToolResult::error("Unknown tool {$call->name}.");
+                $durationMs = max(1, (int) round((microtime(true) - $toolStart) * 1000));
+
+                $isError = isset($result->data['error']);
+                $traceEntry = array_filter([
+                    'type' => 'tool',
+                    'step' => $toolStep,
+                    'agent' => $agent,
+                    'name' => $call->name,
+                    'label' => $label,
+                    'arguments' => $call->arguments,
+                    'status' => $isError ? 'failed' : 'success',
+                    'duration_ms' => $durationMs,
+                    'summary' => $this->summarizeToolResult($call->name, $result->data, $result->applicationIds),
+                    'reasoning' => $callIndex === 0 ? $stepReasoning : null,
+                ], fn (mixed $value): bool => $value !== null);
+
+                yield ['event' => 'tool_result', 'data' => $traceEntry];
 
                 $encoded = mb_substr(json_encode($result->data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PARTIAL_OUTPUT_ON_ERROR) ?: '{}', 0, self::MAX_TOOL_RESULT_CHARACTERS);
 
                 $turns[] = ChatTurn::toolResult($call->id, $call->name, $encoded);
                 $gathered[] = ['tool' => $call->name, 'arguments' => $call->arguments, 'result' => $encoded];
-                $toolLog[] = ['name' => $call->name, 'arguments' => $call->arguments];
+                $toolLog[] = $traceEntry;
                 $applicationIds = [...$applicationIds, ...$result->applicationIds];
             }
         }
@@ -136,6 +186,15 @@ class CandidateChatService
             yield ['event' => 'chunk', 'data' => ['text' => $chunk]];
         }
 
+        $workedMs = max(1, (int) round((microtime(true) - $startedAt) * 1000));
+
+        if ($toolLog !== []) {
+            $toolLog = array_map(
+                fn (array $entry): array => [...$entry, 'worked_ms' => $workedMs],
+                $toolLog,
+            );
+        }
+
         $conversation->messages()->create([
             'role' => ChatMessage::ROLE_ASSISTANT,
             'content' => $answer,
@@ -144,7 +203,7 @@ class CandidateChatService
         ]);
         $conversation->touch();
 
-        yield ['event' => 'done', 'data' => []];
+        yield ['event' => 'done', 'data' => ['worked_ms' => $workedMs]];
     }
 
     /**
@@ -154,7 +213,7 @@ class CandidateChatService
      *
      * @return array{event: string, data: array<string, mixed>}|null
      */
-    private function fallbackEvent(?int &$preferredSettingId): ?array
+    private function fallbackEvent(int|string|null &$preferredSettingId): ?array
     {
         $fallback = $this->ai->lastFallback();
 
@@ -162,12 +221,56 @@ class CandidateChatService
             return null;
         }
 
-        $preferredSettingId = $fallback['to']->id;
+        $targetId = $fallback['to']->exists ? $fallback['to']->id : AiProviderManager::DEFAULT_KEY;
+        $preferredSettingId = $targetId;
 
         return ['event' => 'fallback', 'data' => [
-            'setting_id' => $fallback['to']->id,
+            'setting_id' => $targetId,
             'message' => "{$fallback['from']->label()} failed, so {$fallback['to']->label()} answered instead.",
         ]];
+    }
+
+    private function agentNameForTool(string $toolName): string
+    {
+        return match ($toolName) {
+            'get_candidate_detail' => 'ResumeParserAgent',
+            'search_candidates' => 'CandidateScoringAgent',
+            'count_candidates' => 'HiringRecommendationAgent',
+            default => 'HiringAgent',
+        };
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @param  list<int>  $applicationIds
+     */
+    private function summarizeToolResult(string $toolName, array $data, array $applicationIds): string
+    {
+        if (is_string($data['error'] ?? null)) {
+            return $data['error'];
+        }
+
+        if ($toolName === 'count_candidates' && isset($data['total'])) {
+            $total = (int) $data['total'];
+
+            return sprintf('Counted %d matching %s', $total, $total === 1 ? 'candidate' : 'candidates');
+        }
+
+        if ($toolName === 'search_candidates') {
+            $count = count($applicationIds);
+
+            return $count > 0
+                ? sprintf('Found %d matching %s', $count, $count === 1 ? 'candidate' : 'candidates')
+                : 'Searched candidates — no matches found';
+        }
+
+        if ($toolName === 'get_candidate_detail') {
+            $name = is_string($data['full_name'] ?? null) ? $data['full_name'] : 'candidate';
+
+            return "Read profile and resume for {$name}";
+        }
+
+        return "Completed {$toolName}";
     }
 
     /**
