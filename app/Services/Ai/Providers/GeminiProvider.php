@@ -20,7 +20,9 @@ class GeminiProvider extends HttpAiProvider
             $this->payload($systemPrompt, $userPrompt, $maxTokens),
         );
 
-        $text = collect(data_get($body, 'candidates.0.content.parts', []))->pluck('text')->implode('');
+        $parts = collect(data_get($body, 'candidates.0.content.parts', []))->filter(fn (mixed $part): bool => is_array($part));
+        $text = $parts->filter(fn (array $part): bool => isset($part['text']) && empty($part['thought']))->pluck('text')->implode('');
+        $reasoning = trim($parts->filter(fn (array $part): bool => isset($part['text']) && ! empty($part['thought']))->pluck('text')->implode("\n\n"));
 
         if (trim($text) === '') {
             throw AiProviderException::emptyResponse();
@@ -31,6 +33,7 @@ class GeminiProvider extends HttpAiProvider
             model: $model,
             inputTokens: data_get($body, 'usageMetadata.promptTokenCount'),
             outputTokens: data_get($body, 'usageMetadata.candidatesTokenCount'),
+            reasoning: $reasoning === '' ? null : $reasoning,
         );
     }
 
@@ -87,6 +90,9 @@ class GeminiProvider extends HttpAiProvider
         $text = $parts->filter(fn (array $part): bool => isset($part['text']) && empty($part['thought']))->pluck('text')->implode('');
         $text = trim($text) === '' ? null : $text;
 
+        $reasoning = trim($parts->filter(fn (array $part): bool => isset($part['text']) && ! empty($part['thought']))->pluck('text')->implode("\n\n"));
+        $reasoning = $reasoning === '' ? null : $reasoning;
+
         $calls = $parts->filter(fn (array $part): bool => isset($part['functionCall']['name']))
             ->values()
             ->map(fn (array $part, int $index): ToolCall => new ToolCall(
@@ -101,11 +107,12 @@ class GeminiProvider extends HttpAiProvider
         }
 
         return new AiToolResponse(
-            $text,
-            $calls,
-            data_get($body, 'usageMetadata.promptTokenCount'),
-            data_get($body, 'usageMetadata.candidatesTokenCount'),
-            $calls === [] ? null : $parts->all(),
+            text: $text,
+            toolCalls: $calls,
+            inputTokens: data_get($body, 'usageMetadata.promptTokenCount'),
+            outputTokens: data_get($body, 'usageMetadata.candidatesTokenCount'),
+            raw: $calls === [] ? null : $parts->all(),
+            reasoning: $reasoning,
         );
     }
 

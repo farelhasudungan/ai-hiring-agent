@@ -14,6 +14,7 @@ final readonly class AiToolResponse
         public ?int $inputTokens = null,
         public ?int $outputTokens = null,
         public ?array $raw = null,
+        public ?string $reasoning = null,
     ) {}
 
     public function wantsTools(): bool

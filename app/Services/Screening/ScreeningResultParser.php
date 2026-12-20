@@ -81,14 +81,15 @@ class ScreeningResultParser
      */
     private function decode(string $text): array
     {
-        $start = strpos($text, '{');
-        $end = strrpos($text, '}');
+        $cleaned = preg_replace('/<think\b[^>]*>[\s\S]*?<\/think>/i', '', $text) ?? $text;
+        $start = strpos($cleaned, '{');
+        $end = strrpos($cleaned, '}');
 
         if ($start === false || $end === false || $end < $start) {
             throw new InvalidScreeningResponseException('The AI reply did not contain a JSON result.');
         }
 
-        $data = json_decode(substr($text, $start, $end - $start + 1), true);
+        $data = json_decode(substr($cleaned, $start, $end - $start + 1), true);
 
         if (! is_array($data)) {
             throw new InvalidScreeningResponseException('The AI reply contained invalid JSON.');

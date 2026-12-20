@@ -41,6 +41,11 @@ dataset('providers', [
         'candidates' => [['content' => ['parts' => [['text' => 'Hel'], ['text' => 'lo']]]]],
         'usageMetadata' => ['promptTokenCount' => 11, 'candidatesTokenCount' => 3],
     ], 'x-goog-api-key'],
+    'senopati' => ['senopati', 'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions', 'qwen3:14b', [
+        'model' => 'qwen3:14b',
+        'choices' => [['message' => ['content' => "<think>Drafting concise greeting...</think>\nHello"]]],
+        'usage' => ['prompt_tokens' => 11, 'completion_tokens' => 3],
+    ], 'Authorization'],
 ]);
 
 test('each provider sends the key in a header and returns normalized text', function (string $provider, string $url, string $model, array $body, string $authHeader) {
@@ -131,6 +136,9 @@ test('each provider lists the models its key can use', function (string $provide
         ['name' => 'models/gemini-2.0-flash', 'supportedGenerationMethods' => ['generateContent']],
         ['name' => 'models/text-embedding-004', 'supportedGenerationMethods' => ['embedContent']],
     ]], ['gemini-2.0-flash']],
+    'senopati' => ['senopati', 'https://senopati.lab-alpro.com/llm-gateway/v1/models', ['data' => [
+        ['id' => 'qwen3:14b'], ['id' => 'llama3.3:70b'],
+    ]], ['llama3.3:70b', 'qwen3:14b']],
 ]);
 
 test('listing models surfaces provider errors safely', function () {
@@ -151,6 +159,8 @@ dataset('streaming providers', [
         "event: message_start\ndata: {\"type\":\"message_start\"}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"Hel\"}}\n\nevent: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"delta\":{\"type\":\"text_delta\",\"text\":\"lo\"}}\n\nevent: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"],
     'gemini' => ['gemini', 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:streamGenerateContent*', 'gemini-2.0-flash',
         "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"Hel\"}]}}]}\r\n\r\ndata: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"lo\"}]}}]}\r\n\r\n"],
+    'senopati' => ['senopati', 'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions', 'qwen3:14b',
+        "data: {\"choices\":[{\"delta\":{\"content\":\"<thi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"nk>reasoning</th\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"ink>\\nHel\"}}]}\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\ndata: [DONE]\n\n"],
 ]);
 
 test('each provider streams text chunks from server sent events', function (string $provider, string $url, string $model, string $stream) {
@@ -213,6 +223,11 @@ dataset('tool providers', [
         'candidates' => [['content' => ['parts' => [['functionCall' => ['name' => 'search_candidates', 'args' => ['skills' => ['PHP']]]]]]]],
         'usageMetadata' => ['promptTokenCount' => 20, 'candidatesTokenCount' => 5],
     ], 'call_0_search_candidates', 'functionResponse'],
+    'senopati' => ['senopati', 'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions', 'qwen3:14b', [
+        'choices' => [['message' => ['content' => '<think>Need to search PHP</think>', 'tool_calls' => [
+            ['id' => 'call_1', 'type' => 'function', 'function' => ['name' => 'search_candidates', 'arguments' => '{"skills":["PHP"]}']],
+        ]]]],
+    ], 'call_1', '"tool_call_id":"call_1"'],
 ]);
 
 function searchTool(): AiTool
@@ -293,4 +308,33 @@ test('the ai service runs a tool round with the company provider', function () {
     Http::fake(['https://api.openai.com/v1/chat/completions' => Http::response(['choices' => [['message' => ['content' => 'Hi']]]])]);
 
     expect(app(AiService::class)->chat($company->fresh(), '', [ChatTurn::user('Hi')], [])->text)->toBe('Hi');
+});
+
+test('senopati parses inline tool_call tags and falls back to configured models when models endpoint returns 404', function () {
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/models' => Http::sequence()
+            ->push([], 404)
+            ->push(['error' => 'invalid key'], 401),
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'model' => 'qwen3:14b',
+            'choices' => [[
+                'message' => [
+                    'content' => "<think>Use candidate search tool</think>\n<tool_call>{\"name\": \"search_candidates\", \"arguments\": {\"skills\": [\"Laravel\"]}}</tool_call>",
+                ],
+            ]],
+        ]),
+    ]);
+
+    $driver = app(AiProviderManager::class)->driver('senopati');
+
+    expect($driver->listModels('senopati-secret'))->toBe(['qwen3:14b']);
+
+    expect(fn () => $driver->listModels('bad-key'))
+        ->toThrow(AiProviderException::class, 'The provider rejected the API key.');
+
+    $response = $driver->chat('System', [ChatTurn::user('Find Laravel devs')], [searchTool()], 'qwen3:14b', 'senopati-secret', 1500);
+    expect($response->wantsTools())->toBeTrue()
+        ->and($response->text)->toBeNull()
+        ->and($response->toolCalls[0]->name)->toBe('search_candidates')
+        ->and($response->toolCalls[0]->arguments)->toBe(['skills' => ['Laravel']]);
 });

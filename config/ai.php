@@ -4,8 +4,27 @@ use App\Services\Ai\Providers\ClaudeProvider;
 use App\Services\Ai\Providers\GeminiProvider;
 use App\Services\Ai\Providers\OpenAiProvider;
 use App\Services\Ai\Providers\OpenRouterProvider;
+use App\Services\Ai\Providers\SenopatiProvider;
 
 return [
+
+    /*
+    |--------------------------------------------------------------------------
+    | Default App AI Provider
+    |--------------------------------------------------------------------------
+    |
+    | Server-managed fallback provider configured strictly via environment
+    | variables (.env) so the API key is never committed or exposed publicly.
+    | Used automatically when a company has not added its own provider, or as
+    | a final fallback if all custom providers fail.
+    |
+    */
+
+    'default' => [
+        'provider' => env('AI_DEFAULT_PROVIDER', 'senopati'),
+        'model' => env('SENOPATI_MODEL', 'qwen3:14b'),
+        'api_key' => env('SENOPATI_API_KEY'),
+    ],
 
     /*
     |--------------------------------------------------------------------------
@@ -46,6 +65,13 @@ return [
             'base_url' => 'https://generativelanguage.googleapis.com/v1beta',
             'models_require_key' => true,
             'fallback_models' => ['gemini-2.0-flash', 'gemini-1.5-pro'],
+        ],
+        'senopati' => [
+            'label' => 'Senopati ITS AI',
+            'driver' => SenopatiProvider::class,
+            'base_url' => env('SENOPATI_BASE_URL', 'https://senopati.lab-alpro.com/llm-gateway/v1'),
+            'models_require_key' => true,
+            'fallback_models' => ['qwen3:14b'],
         ],
     ],
 

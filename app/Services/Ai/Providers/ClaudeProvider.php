@@ -18,10 +18,9 @@ class ClaudeProvider extends HttpAiProvider
     {
         $body = $this->send($this->authenticatedClient($apiKey), '/messages', $this->payload($systemPrompt, $userPrompt, $model, $maxTokens));
 
-        $text = collect(data_get($body, 'content', []))
-            ->where('type', 'text')
-            ->pluck('text')
-            ->implode('');
+        $blocks = collect(data_get($body, 'content', []));
+        $text = $blocks->where('type', 'text')->pluck('text')->implode('');
+        $reasoning = trim($blocks->where('type', 'thinking')->pluck('thinking')->filter(fn (mixed $item): bool => is_string($item))->implode("\n\n"));
 
         if (trim($text) === '') {
             throw AiProviderException::emptyResponse();
@@ -32,6 +31,7 @@ class ClaudeProvider extends HttpAiProvider
             model: (string) data_get($body, 'model', $model),
             inputTokens: data_get($body, 'usage.input_tokens'),
             outputTokens: data_get($body, 'usage.output_tokens'),
+            reasoning: $reasoning === '' ? null : $reasoning,
         );
     }
 
@@ -89,6 +89,9 @@ class ClaudeProvider extends HttpAiProvider
         $text = $blocks->where('type', 'text')->pluck('text')->implode('');
         $text = trim($text) === '' ? null : $text;
 
+        $reasoning = trim($blocks->where('type', 'thinking')->pluck('thinking')->filter(fn (mixed $item): bool => is_string($item))->implode("\n\n"));
+        $reasoning = $reasoning === '' ? null : $reasoning;
+
         $calls = $blocks->where('type', 'tool_use')
             ->map(fn (array $block): ToolCall => new ToolCall((string) $block['id'], (string) $block['name'], is_array($block['input'] ?? null) ? $block['input'] : []))
             ->values()
@@ -98,7 +101,13 @@ class ClaudeProvider extends HttpAiProvider
             throw AiProviderException::emptyResponse();
         }
 
-        return new AiToolResponse($text, $calls, data_get($body, 'usage.input_tokens'), data_get($body, 'usage.output_tokens'));
+        return new AiToolResponse(
+            text: $text,
+            toolCalls: $calls,
+            inputTokens: data_get($body, 'usage.input_tokens'),
+            outputTokens: data_get($body, 'usage.output_tokens'),
+            reasoning: $reasoning,
+        );
     }
 
     public function stream(string $systemPrompt, string $userPrompt, string $model, string $apiKey, int $maxTokens = 1024): Generator

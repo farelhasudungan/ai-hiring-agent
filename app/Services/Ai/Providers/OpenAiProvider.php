@@ -25,11 +25,16 @@ class OpenAiProvider extends HttpAiProvider
             throw AiProviderException::emptyResponse();
         }
 
+        $rawReasoning = data_get($body, 'choices.0.message.reasoning_content')
+            ?? data_get($body, 'choices.0.message.reasoning');
+        $reasoning = is_string($rawReasoning) && trim($rawReasoning) !== '' ? trim($rawReasoning) : null;
+
         return new AiResponse(
             text: $text,
             model: (string) data_get($body, 'model', $model),
             inputTokens: data_get($body, 'usage.prompt_tokens'),
             outputTokens: data_get($body, 'usage.completion_tokens'),
+            reasoning: $reasoning,
         );
     }
 
@@ -71,6 +76,10 @@ class OpenAiProvider extends HttpAiProvider
         $text = data_get($body, 'choices.0.message.content');
         $text = is_string($text) && trim($text) !== '' ? $text : null;
 
+        $rawReasoning = data_get($body, 'choices.0.message.reasoning_content')
+            ?? data_get($body, 'choices.0.message.reasoning');
+        $reasoning = is_string($rawReasoning) && trim($rawReasoning) !== '' ? trim($rawReasoning) : null;
+
         $calls = collect(data_get($body, 'choices.0.message.tool_calls', []))
             ->filter(fn (mixed $call): bool => is_array($call) && is_string(data_get($call, 'function.name')))
             ->map(function (array $call): ToolCall {
@@ -85,7 +94,13 @@ class OpenAiProvider extends HttpAiProvider
             throw AiProviderException::emptyResponse();
         }
 
-        return new AiToolResponse($text, $calls, data_get($body, 'usage.prompt_tokens'), data_get($body, 'usage.completion_tokens'));
+        return new AiToolResponse(
+            text: $text,
+            toolCalls: $calls,
+            inputTokens: data_get($body, 'usage.prompt_tokens'),
+            outputTokens: data_get($body, 'usage.completion_tokens'),
+            reasoning: $reasoning,
+        );
     }
 
     public function stream(string $systemPrompt, string $userPrompt, string $model, string $apiKey, int $maxTokens = 1024): Generator
