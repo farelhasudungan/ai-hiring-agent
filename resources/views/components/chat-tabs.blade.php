@@ -24,7 +24,7 @@
                 <div @class(['card-hover flex items-center gap-2 rounded-2xl border bg-paper pr-2', 'border-brand' => $current?->is($item), 'border-line' => ! $current?->is($item)])>
                     <a href="{{ route('chat.show', $item) }}" @if ($current?->is($item)) aria-current="page" @endif class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2 p-4">
                         <span class="min-w-0 truncate text-sm font-medium">{{ $item->title }}</span>
-                        <span class="text-xs text-muted">{{ $item->updated_at->diffForHumans() }}</span>
+                        <time datetime="{{ $item->updated_at->copy()->utc()->toIso8601String() }}" data-local-title class="text-xs text-muted">{{ $item->updated_at->diffForHumans() }}</time>
                     </a>
                     <button type="button" data-chat-delete="{{ route('chat.destroy', $item) }}" data-chat-delete-title="{{ $item->title }}" aria-label="Delete search {{ $item->title }}" class="flex size-10 shrink-0 items-center justify-center rounded-full text-muted transition hover:bg-danger-bg hover:text-danger-fg">
                         <x-icon name="trash" class="size-4" />

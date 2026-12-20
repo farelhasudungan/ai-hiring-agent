@@ -339,3 +339,45 @@ document.querySelectorAll('[data-filter-input]').forEach((input) => {
         }
     });
 });
+
+/* ----------------------------------------------------------- Local times */
+
+const localTimeFormatter = new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+});
+
+const formatLocalTime = (iso) => {
+    const date = new Date(iso);
+
+    if (Number.isNaN(date.getTime())) {
+        return null;
+    }
+
+    return localTimeFormatter.format(date).replace(',', '');
+};
+
+const refreshLocalTimes = () => {
+    document.querySelectorAll('time[data-local-time]').forEach((node) => {
+        const formatted = formatLocalTime(node.getAttribute('datetime'));
+
+        if (formatted) {
+            node.textContent = formatted;
+        }
+    });
+
+    document.querySelectorAll('time[data-local-title]').forEach((node) => {
+        const formatted = formatLocalTime(node.getAttribute('datetime'));
+
+        if (formatted) {
+            node.title = formatted;
+        }
+    });
+};
+
+refreshLocalTimes();
+document.addEventListener('candidates:updated', refreshLocalTimes);
