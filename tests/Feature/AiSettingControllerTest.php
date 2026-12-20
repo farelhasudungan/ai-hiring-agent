@@ -2,6 +2,7 @@
 
 use App\Models\AiProviderSetting;
 use App\Models\User;
+use App\Services\Ai\AiService;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\DB;
@@ -167,7 +168,7 @@ test('testing the connection uses the typed key and reports success', function (
     Http::fake(['https://api.openai.com/*' => Http::response(['choices' => [['message' => ['content' => 'OK']]]])]);
 
     $this->actingAs($user)->post(route('settings.ai.test'), aiPayload())
-        ->assertRedirectToRoute('settings.ai.edit')->assertSessionHas('connection_status');
+        ->assertRedirectToRoute('settings.ai.edit', ['add' => 1])->assertSessionHas('connection_status');
 
     Http::assertSent(fn (Request $request) => $request->header('Authorization')[0] === 'Bearer sk-live-secret');
     $this->assertDatabaseCount('ai_provider_settings', 0);
@@ -260,9 +261,21 @@ test('the typed api key stays in the field after testing the connection', functi
     Http::fake(['https://api.openai.com/*' => Http::response(['choices' => [['message' => ['content' => 'OK']]]])]);
 
     $this->actingAs($user)->followingRedirects()->post(route('settings.ai.test'), aiPayload())
-        ->assertSee('value="sk-live-secret"', false);
+        ->assertSee('value="sk-live-secret"', false)
+        ->assertSee('Connection successful. Remember to save your settings.')
+        ->assertSee('Save settings');
 
     expect(DB::table('sessions')->where('payload', 'like', '%sk-live-secret%')->exists())->toBeFalse();
+});
+
+test('testing a connection while editing redirects back to the edit form with the setting id', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+    $existing = AiProviderSetting::factory()->for($user->company)->create(['api_key' => 'stored-key']);
+    Http::fake(['https://api.openai.com/*' => Http::response(['choices' => [['message' => ['content' => 'OK']]]])]);
+
+    $this->actingAs($user)->post(route('settings.ai.test'), aiPayload(['setting' => $existing->id, 'api_key' => '']))
+        ->assertRedirectToRoute('settings.ai.edit', ['edit' => $existing->id])
+        ->assertSessionHas('connection_status');
 });
 
 test('a company can add several providers', function () {
@@ -295,4 +308,127 @@ test('hr removes a provider but members cannot', function () {
 
     $this->actingAs($hr)->delete(route('settings.ai.destroy', $setting))->assertRedirectToRoute('settings.ai.edit');
     $this->assertDatabaseCount('ai_provider_settings', 0);
+});
+
+test('hr can configure test and save a Senopati ITS AI API key encrypted', function () {
+    $hr = User::factory()->create(['role' => 'hr']);
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/models' => Http::response(['data' => [['id' => 'qwen3:14b']]]),
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => '<think>User asked for OK; budget spent thinking...']]],
+        ]),
+    ]);
+
+    $this->actingAs($hr)->get(route('settings.ai.edit', ['add' => 1]))
+        ->assertOk()
+        ->assertSee('Senopati ITS AI');
+
+    $this->actingAs($hr)->postJson(route('settings.ai.models'), ['provider' => 'senopati'])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('api_key');
+
+    $this->actingAs($hr)->postJson(route('settings.ai.models'), ['provider' => 'senopati', 'api_key' => 'senopati-its-secret'])
+        ->assertOk()
+        ->assertExactJson(['models' => ['qwen3:14b']]);
+
+    $this->actingAs($hr)->post(route('settings.ai.test'), [
+        'provider' => 'senopati',
+        'model' => 'qwen3:14b',
+        'api_key' => 'senopati-its-secret',
+    ])->assertSessionHas('connection_status')->assertSessionHasNoErrors();
+
+    $this->actingAs($hr)->post(route('settings.ai.update'), [
+        'provider' => 'senopati',
+        'model' => 'qwen3:14b',
+        'api_key' => 'senopati-its-secret',
+    ])->assertRedirectToRoute('settings.ai.edit')->assertSessionHas('status', 'AI settings saved.');
+
+    $setting = $hr->company->aiProviderSettings()->sole();
+    expect($setting->provider)->toBe('senopati')
+        ->and($setting->model)->toBe('qwen3:14b')
+        ->and($setting->api_key)->toBe('senopati-its-secret')
+        ->and($setting->label())->toBe('Senopati ITS AI · qwen3:14b')
+        ->and(DB::table('ai_provider_settings')->value('api_key'))->not->toContain('senopati-its-secret');
+
+    Http::assertSent(fn (Request $request) => $request->header('Authorization')[0] === 'Bearer senopati-its-secret');
+});
+
+test('hr can reorder company AI providers while viewers and other companies are blocked', function () {
+    $hr = User::factory()->create(['role' => 'hr']);
+    $viewer = User::factory()->create(['company_id' => $hr->company_id, 'role' => 'viewer']);
+    $otherHr = User::factory()->create(['role' => 'hr']);
+
+    $this->actingAs($hr)->post(route('settings.ai.update'), aiPayload(['provider' => 'openai', 'model' => 'gpt-4o-mini', 'api_key' => 'key-1']));
+    $this->actingAs($hr)->post(route('settings.ai.update'), aiPayload(['provider' => 'claude', 'model' => 'claude-haiku-5-5', 'api_key' => 'key-2']));
+
+    [$first, $second] = $hr->company->aiProviderSettings()->get()->all();
+    expect([$first->provider, $second->provider])->toBe(['openai', 'claude']);
+
+    $this->actingAs($viewer)->patch(route('settings.ai.reorder', $second), ['direction' => 'up'])->assertForbidden();
+    $this->actingAs($otherHr)->patch(route('settings.ai.reorder', $second), ['direction' => 'up'])->assertNotFound();
+
+    $this->actingAs($hr)->patch(route('settings.ai.reorder', $second), ['direction' => 'up'])
+        ->assertRedirectToRoute('settings.ai.edit')
+        ->assertSessionHas('status', 'AI provider order updated.');
+
+    expect($hr->company->aiProviderSettings()->pluck('provider')->all())->toBe(['claude', 'openai']);
+
+    $this->actingAs($hr)->patch(route('settings.ai.reorder', $second), ['direction' => 'down'])
+        ->assertRedirectToRoute('settings.ai.edit');
+
+    expect($hr->company->aiProviderSettings()->pluck('provider')->all())->toBe(['openai', 'claude']);
+});
+
+test('server default Senopati AI is primary by default, shows clean Default badge without API key hidden, and can be reordered', function () {
+    config([
+        'ai.default.provider' => 'senopati',
+        'ai.default.model' => 'qwen3:14b',
+        'ai.default.api_key' => 'server-senopati-secret',
+    ]);
+
+    $hr = User::factory()->create(['role' => 'hr']);
+    $viewer = User::factory()->create(['company_id' => $hr->company_id, 'role' => 'viewer']);
+    AiProviderSetting::factory()->for($hr->company)->create(['provider' => 'openai', 'model' => 'gpt-4o-mini', 'api_key' => 'custom-openai-key', 'position' => 1]);
+
+    expect($hr->company->hasAiProvider())->toBeTrue();
+
+    $this->actingAs($hr)->get(route('settings.ai.edit'))
+        ->assertOk()
+        ->assertSee('Senopati ITS AI · qwen3:14b')
+        ->assertSee('Default')
+        ->assertSee('Managed on server')
+        ->assertDontSee('Used first (App default)')
+        ->assertDontSee('API key hidden')
+        ->assertDontSee('server-senopati-secret');
+
+    $this->actingAs($viewer)->patch(route('settings.ai.reorder-default'), ['direction' => 'down'])->assertForbidden();
+
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Hello from Senopati Primary']]],
+        ]),
+        'https://api.openai.com/v1/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Hello from OpenAI Primary']]],
+        ]),
+    ]);
+
+    $firstResponse = app(AiService::class)->complete($hr->company, 'System', 'Hi');
+    expect($firstResponse->text)->toBe('Hello from Senopati Primary');
+
+    // Move Default Senopati AI down below OpenAI.
+    $this->actingAs($hr)->patch(route('settings.ai.reorder-default'), ['direction' => 'down'])
+        ->assertRedirectToRoute('settings.ai.edit')
+        ->assertSessionHas('status', 'AI provider order updated.');
+
+    $hr->company->refresh();
+    $secondResponse = app(AiService::class)->complete($hr->company, 'System', 'Hi');
+    expect($secondResponse->text)->toBe('Hello from OpenAI Primary');
+
+    // Move Default Senopati AI back up to first.
+    $this->actingAs($hr)->patch(route('settings.ai.reorder-default'), ['direction' => 'up'])
+        ->assertRedirectToRoute('settings.ai.edit');
+
+    $hr->company->refresh();
+    $thirdResponse = app(AiService::class)->complete($hr->company, 'System', 'Hi');
+    expect($thirdResponse->text)->toBe('Hello from Senopati Primary');
 });

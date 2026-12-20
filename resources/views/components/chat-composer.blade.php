@@ -16,12 +16,9 @@
             <label for="chat-ai-setting" class="inline-flex items-center gap-1.5 text-xs text-muted"><x-icon name="sparkles" class="size-3.5" />Model</label>
             <select id="chat-ai-setting" name="ai_setting_id" data-chat-model class="min-h-9 max-w-full rounded-full border border-line bg-paper px-3 text-xs transition hover:border-subtle/60">
                 @foreach ($aiSettings as $option)
-                    <option value="{{ $option['id'] }}" @selected((int) $selectedAiSettingId === $option['id'])>{{ $option['label'] }}</option>
+                    <option value="{{ $option['id'] }}" @selected($selectedAiSettingId !== null && $selectedAiSettingId !== '' && (string) $selectedAiSettingId === (string) $option['id'])>{{ $option['label'] }}</option>
                 @endforeach
             </select>
-            @if (count($aiSettings) > 1)
-                <span class="text-xs text-subtle">Others are used if it fails.</span>
-            @endif
         </div>
     @endif
     <p class="text-center text-xs text-subtle">Enter to send, Shift+Enter for a new line. AI answers are based on your stored resumes; always review candidates yourself.</p>

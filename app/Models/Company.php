@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Services\Ai\AiProviderManager;
 use Database\Factories\CompanyFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -45,6 +46,25 @@ class Company extends Model
      */
     public function aiProviderSettings(): HasMany
     {
-        return $this->hasMany(AiProviderSetting::class)->orderBy('id');
+        return $this->hasMany(AiProviderSetting::class)->orderBy('position')->orderBy('id');
+    }
+
+    /**
+     * Whether the company can make AI requests (own provider or app default).
+     */
+    public function hasAiProvider(): bool
+    {
+        return $this->aiProviderSettings()->exists()
+            || app(AiProviderManager::class)->defaultSetting() !== null;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'default_ai_position' => 'integer',
+        ];
     }
 }

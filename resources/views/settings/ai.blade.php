@@ -82,28 +82,60 @@
                 </div>
             </form>
         @else
-            @if ($settings->isNotEmpty())
+            @if ($orderedProviders->isNotEmpty())
                 <ol class="stagger flex flex-col gap-3">
-                    @foreach ($settings as $item)
-                        <li class="card card-hover flex animate-fade-up flex-wrap items-center justify-between gap-4 p-5">
+                    @foreach ($orderedProviders as $item)
+                        @php $isDefault = ! $item->exists; @endphp
+                        <li class="card {{ $isDefault ? 'border-dashed' : 'card-hover' }} flex animate-fade-up flex-wrap items-center justify-between gap-4 p-5">
                             <div class="flex min-w-0 items-center gap-4">
                                 <x-avatar :name="$providers[$item->provider]['label'] ?? $item->provider" size="lg" class="rounded-2xl" />
                                 <div class="flex min-w-0 flex-col gap-1.5">
                                     <p class="text-sm font-medium wrap-anywhere">{{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}</p>
                                     <p class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-                                        <x-badge :tone="$loop->first ? 'brand' : 'neutral'">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }}</x-badge>
-                                        <span class="inline-flex items-center gap-1"><x-icon name="key" class="size-3.5" />API key {{ $canManage ? $keyMask : 'saved' }}</span>
+                                        @if ($isDefault)
+                                            @if ($loop->first)
+                                                <x-badge tone="brand">Default</x-badge>
+                                            @else
+                                                <x-badge tone="neutral">Fallback {{ $loop->index }}</x-badge>
+                                                <x-badge tone="neutral">Default</x-badge>
+                                            @endif
+                                            <span class="inline-flex items-center gap-1"><x-icon name="shield-check" class="size-3.5" />Managed on server</span>
+                                        @else
+                                            <x-badge :tone="$loop->first ? 'brand' : 'neutral'">{{ $loop->first ? 'Used first' : 'Fallback '.$loop->index }}</x-badge>
+                                            <span class="inline-flex items-center gap-1"><x-icon name="key" class="size-3.5" />API key {{ $canManage ? $keyMask : 'saved' }}</span>
+                                        @endif
                                     </p>
                                 </div>
                             </div>
                             @if ($canManage)
-                                <div class="flex items-center gap-2">
-                                    <x-button variant="secondary" size="sm" :href="route('settings.ai.edit', ['edit' => $item->id])" leading="pencil">Edit</x-button>
-                                    <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" data-confirm-title="Remove this AI provider?" data-confirm-message="Requests will no longer use {{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}. You can add it again later." data-confirm-accept="Remove provider">
-                                        @csrf
-                                        @method('DELETE')
-                                        <x-button type="submit" variant="danger-ghost" size="sm" leading="trash">Remove</x-button>
-                                    </form>
+                                <div class="flex flex-wrap items-center gap-2">
+                                    @if ($orderedProviders->count() > 1)
+                                        @php
+                                            $reorderAction = $isDefault
+                                                ? route('settings.ai.reorder-default')
+                                                : route('settings.ai.reorder', $item);
+                                        @endphp
+                                        <form action="{{ $reorderAction }}" method="POST">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="direction" value="up">
+                                            <x-button type="submit" variant="ghost" size="sm" :disabled="$loop->first" aria-label="Move {{ $providers[$item->provider]['label'] ?? $item->provider }} up">↑</x-button>
+                                        </form>
+                                        <form action="{{ $reorderAction }}" method="POST">
+                                            @csrf
+                                            @method('PATCH')
+                                            <input type="hidden" name="direction" value="down">
+                                            <x-button type="submit" variant="ghost" size="sm" :disabled="$loop->last" aria-label="Move {{ $providers[$item->provider]['label'] ?? $item->provider }} down">↓</x-button>
+                                        </form>
+                                    @endif
+                                    @if (! $isDefault)
+                                        <x-button variant="secondary" size="sm" :href="route('settings.ai.edit', ['edit' => $item->id])" leading="pencil">Edit</x-button>
+                                        <form action="{{ route('settings.ai.destroy', $item) }}" method="POST" data-confirm-title="Remove this AI provider?" data-confirm-message="Requests will no longer use {{ $providers[$item->provider]['label'] ?? $item->provider }} · {{ $item->model }}. You can add it again later." data-confirm-accept="Remove provider">
+                                            @csrf
+                                            @method('DELETE')
+                                            <x-button type="submit" variant="danger-ghost" size="sm" leading="trash">Remove</x-button>
+                                        </form>
+                                    @endif
                                 </div>
                             @endif
                         </li>
@@ -114,7 +146,7 @@
             @endif
 
             @if ($canManage)
-                <div><x-button :href="route('settings.ai.edit', ['add' => 1])" leading="plus">{{ $settings->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</x-button></div>
+                <div><x-button :href="route('settings.ai.edit', ['add' => 1])" leading="plus">{{ $orderedProviders->isNotEmpty() ? 'Add another provider' : 'Set up AI provider' }}</x-button></div>
             @else
                 <p class="text-sm text-muted">Only admins and HR can change these settings.</p>
             @endif
@@ -142,6 +174,8 @@
                 let query = '';
                 let latest = 0;
                 let timer;
+                let controller = null;
+                const form = provider.closest('form');
 
                 const typedKey = () => (apiKey.value === keyMask ? '' : apiKey.value);
 
@@ -267,11 +301,14 @@
 
                     status.textContent = 'Loading models…';
                     button.disabled = true;
+                    controller?.abort();
+                    controller = new AbortController();
                     try {
                         const response = await fetch(@js(route('settings.ai.models')), {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': @js(csrf_token()) },
                             body: JSON.stringify({ provider: provider.value, api_key: typedKey(), setting: @js($setting?->id) }),
+                            signal: controller.signal,
                         });
                         const data = await response.json();
                         if (request !== latest) { return; }
@@ -281,6 +318,7 @@
                         setModels(data.models, 'No models available');
                         status.textContent = data.models.length + ' models available from your provider. Open the list and start typing to filter.';
                     } catch (error) {
+                        if (error?.name === 'AbortError') { return; }
                         if (request === latest) { setModels([], 'Models could not be loaded'); status.textContent = error.message; }
                     } finally {
                         if (request === latest) { button.disabled = false; }
@@ -291,6 +329,7 @@
                 apiKey.addEventListener('focus', () => { if (apiKey.value === keyMask) { apiKey.value = ''; } });
                 apiKey.addEventListener('blur', () => { if (apiKey.value === '' && hasStoredKey) { apiKey.value = keyMask; clearTimeout(timer); load(); } });
                 apiKey.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(load, 700); });
+                form?.addEventListener('submit', () => { clearTimeout(timer); controller?.abort(); });
 
                 if (field.value) { models = [field.value]; }
                 load();

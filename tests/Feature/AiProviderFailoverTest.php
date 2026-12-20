@@ -198,3 +198,32 @@ test('the chat pages list the configured models to pick from', function () {
     $this->actingAs($user)->get(route('chat.index'))->assertOk()
         ->assertSee('name="ai_setting_id"', false)->assertSee('OpenAI · gpt-4o-mini')->assertSee('claude-haiku-5-5');
 });
+
+test('the chat lists the server default Senopati AI first and uses it when selected', function () {
+    config([
+        'ai.default.provider' => 'senopati',
+        'ai.default.model' => 'qwen3:14b',
+        'ai.default.api_key' => 'server-senopati-secret',
+    ]);
+
+    $company = companyWithTwoProviders();
+    $user = User::factory()->create(['company_id' => $company->id, 'role' => 'hr']);
+    $conversation = ChatConversation::factory()->create(['company_id' => $company->id, 'user_id' => $user->id]);
+
+    $this->actingAs($user)->get(route('chat.index'))->assertOk()
+        ->assertSeeInOrder(['value="default"', 'Senopati ITS AI · qwen3:14b (Default)', 'OpenAI · gpt-4o-mini'], false);
+
+    Http::fake([
+        'https://senopati.lab-alpro.com/llm-gateway/v1/chat/completions' => Http::response([
+            'choices' => [['message' => ['content' => 'Answered by Default Senopati']]],
+        ]),
+    ]);
+
+    $stream = $this->actingAs($user)
+        ->post(route('chat.messages.store', $conversation), ['message' => 'hi', 'ai_setting_id' => 'default'])
+        ->streamedContent();
+
+    expect($stream)->toContain('event: done')->not->toContain('event: error');
+    expect($conversation->messages()->latest('id')->first()->content)->toBe('Answered by Default Senopati');
+    Http::assertSent(fn (Request $request) => str_contains($request->url(), 'senopati') && $request->header('Authorization')[0] === 'Bearer server-senopati-secret');
+});

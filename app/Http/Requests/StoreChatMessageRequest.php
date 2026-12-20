@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Services\Ai\AiProviderManager;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -23,9 +24,14 @@ class StoreChatMessageRequest extends FormRequest
      */
     public function rules(): array
     {
+        $allowDefault = $this->input('ai_setting_id') === AiProviderManager::DEFAULT_KEY
+            && app(AiProviderManager::class)->defaultSetting() !== null;
+
         return [
             'message' => ['required', 'string', 'max:'.self::MAX_LENGTH],
-            'ai_setting_id' => ['nullable', 'integer', Rule::exists('ai_provider_settings', 'id')->where('company_id', $this->user()?->company_id)],
+            'ai_setting_id' => $allowDefault
+                ? ['nullable', 'in:'.AiProviderManager::DEFAULT_KEY]
+                : ['nullable', 'integer', Rule::exists('ai_provider_settings', 'id')->where('company_id', $this->user()?->company_id)],
         ];
     }
 }

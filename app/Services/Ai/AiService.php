@@ -66,7 +66,7 @@ class AiService
      * @throws DomainException when the company has not configured an AI provider.
      * @throws AiProviderException when every provider fails before the first chunk, or the provider fails mid-answer.
      */
-    public function stream(Company $company, string $systemPrompt, string $userPrompt, int $maxTokens = 1024, ?int $preferredSettingId = null): Generator
+    public function stream(Company $company, string $systemPrompt, string $userPrompt, int $maxTokens = 1024, int|string|null $preferredSettingId = null): Generator
     {
         return $this->streamWithFailover($this->settingsFor($company, $preferredSettingId), $systemPrompt, $userPrompt, $maxTokens);
     }
@@ -80,7 +80,7 @@ class AiService
      * @throws DomainException when the company has not configured an AI provider.
      * @throws AiProviderException when every configured provider fails.
      */
-    public function chat(Company $company, string $systemPrompt, array $turns, array $tools, int $maxTokens = 1024, ?int $preferredSettingId = null): AiToolResponse
+    public function chat(Company $company, string $systemPrompt, array $turns, array $tools, int $maxTokens = 1024, int|string|null $preferredSettingId = null): AiToolResponse
     {
         return $this->withFailover(
             $this->settingsFor($company, $preferredSettingId),
@@ -90,27 +90,41 @@ class AiService
         );
     }
 
+    public function defaultModelFor(Company $company): string
+    {
+        return $this->providers->orderedSettingsFor($company)->first()?->model ?? 'unconfigured';
+    }
+
     /**
-     * The company's settings in the order they are tried: the preferred one
-     * first, then the rest in the order they were added.
+     * The providers in the order they are tried: an explicit preferred setting
+     * first, then the company's unified ordered list (including the server default
+     * provider at the company's chosen position).
      *
      * @return Collection<int, AiProviderSetting>
      *
      * @throws DomainException when the company has not configured an AI provider.
      */
-    private function settingsFor(Company $company, ?int $preferredSettingId = null): Collection
+    private function settingsFor(Company $company, int|string|null $preferredSettingId = null): Collection
     {
-        $settings = $company->aiProviderSettings()->get();
+        $settings = $this->providers->orderedSettingsFor($company);
 
         if ($settings->isEmpty()) {
             throw new DomainException('Your company has not configured an AI provider yet.');
         }
 
-        $preferred = $settings->firstWhere('id', $preferredSettingId);
+        $preferred = match (true) {
+            $preferredSettingId === AiProviderManager::DEFAULT_KEY => $settings->first(
+                fn (AiProviderSetting $setting): bool => ! $setting->exists,
+            ),
+            is_numeric($preferredSettingId) => $settings->first(
+                fn (AiProviderSetting $setting): bool => $setting->exists && $setting->id === (int) $preferredSettingId,
+            ),
+            default => null,
+        };
 
         return $preferred === null
-            ? $settings
-            : $settings->reject(fn (AiProviderSetting $setting): bool => $setting->is($preferred))->prepend($preferred)->values();
+            ? $settings->values()
+            : $settings->reject(fn (AiProviderSetting $setting): bool => $setting === $preferred)->prepend($preferred)->values();
     }
 
     /**

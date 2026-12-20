@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['company_id', 'provider', 'model', 'api_key'])]
+#[Fillable(['company_id', 'provider', 'model', 'api_key', 'position'])]
 #[Hidden(['api_key'])]
 class AiProviderSetting extends Model
 {
@@ -31,6 +31,7 @@ class AiProviderSetting extends Model
     {
         return [
             'api_key' => 'encrypted',
+            'position' => 'integer',
         ];
     }
 

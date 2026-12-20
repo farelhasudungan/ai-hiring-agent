@@ -33,6 +33,8 @@ Route::middleware('auth')->group(function (): void {
     Route::get('/settings/ai', [AiSettingController::class, 'edit'])->name('settings.ai.edit');
     Route::post('/settings/ai', [AiSettingController::class, 'update'])->name('settings.ai.update');
     Route::delete('/settings/ai/{setting}', [AiSettingController::class, 'destroy'])->name('settings.ai.destroy');
+    Route::patch('/settings/ai/default/order', [AiSettingController::class, 'reorderDefault'])->name('settings.ai.reorder-default');
+    Route::patch('/settings/ai/{setting}/order', [AiSettingController::class, 'reorder'])->name('settings.ai.reorder');
     Route::post('/settings/ai/models', [AiSettingController::class, 'models'])->middleware('throttle:ai-connection-test')->name('settings.ai.models');
     Route::post('/settings/ai/test', [AiSettingController::class, 'test'])->middleware('throttle:ai-connection-test')->name('settings.ai.test');
     Route::post('job-postings/{jobPosting}/intake/pdf', [PdfIntakeController::class, 'store'])->name('job-postings.intake.pdf');

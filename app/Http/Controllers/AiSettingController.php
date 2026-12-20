@@ -23,14 +23,18 @@ class AiSettingController extends Controller
     {
         Gate::authorize('view', AiProviderSetting::class);
 
-        $settings = $request->user()->company->aiProviderSettings()->get();
+        $company = $request->user()->company;
+        $settings = $company->aiProviderSettings()->get();
+        $orderedProviders = $providers->orderedSettingsFor($company);
         $editing = $settings->firstWhere('id', $request->integer('edit') ?: (int) old('setting'));
 
         return view('settings.ai', [
             'settings' => $settings,
+            'orderedProviders' => $orderedProviders,
             'editing' => $editing,
-            'isAdding' => $editing === null && ($request->boolean('add') || old('provider') !== null),
+            'isAdding' => $editing === null && ($request->boolean('add') || old('provider') !== null || session()->has('connection_status')),
             'providers' => $providers->providers(),
+            'defaultProvider' => $providers->defaultSetting((int) ($company->default_ai_position ?? 0)),
         ]);
     }
 
@@ -61,6 +65,34 @@ class AiSettingController extends Controller
         return redirect()->route('settings.ai.edit')->with('status', 'AI provider removed.');
     }
 
+    public function reorder(Request $request, AiProviderSetting $setting, AiProviderSettingService $settings): RedirectResponse
+    {
+        Gate::authorize('update', AiProviderSetting::class);
+        abort_unless($setting->company_id === $request->user()->company_id, 404);
+
+        $validated = $request->validate([
+            'direction' => ['required', 'string', 'in:up,down'],
+        ]);
+
+        $settings->move($request->user()->company, $setting, $validated['direction']);
+
+        return redirect()->route('settings.ai.edit')->with('status', 'AI provider order updated.');
+    }
+
+    public function reorderDefault(Request $request, AiProviderSettingService $settings, AiProviderManager $providers): RedirectResponse
+    {
+        Gate::authorize('update', AiProviderSetting::class);
+        abort_if($providers->defaultSetting() === null, 404);
+
+        $validated = $request->validate([
+            'direction' => ['required', 'string', 'in:up,down'],
+        ]);
+
+        $settings->move($request->user()->company, null, $validated['direction']);
+
+        return redirect()->route('settings.ai.edit')->with('status', 'AI provider order updated.');
+    }
+
     public function test(UpdateAiSettingRequest $request, AiProviderSettingService $settings): RedirectResponse
     {
         $apiKey = $request->validated('api_key') ?: $request->existingSetting()?->api_key;
@@ -70,17 +102,20 @@ class AiSettingController extends Controller
         }
 
         $retained = $request->validated('api_key') ? ['retained_api_key' => Crypt::encryptString($request->validated('api_key'))] : [];
+        $query = $request->existingSetting()
+            ? ['edit' => $request->existingSetting()->id]
+            : ['add' => 1];
 
         try {
             $settings->testConnection($request->validated('provider'), $request->validated('model'), $apiKey);
         } catch (AiProviderException $exception) {
-            return redirect()->route('settings.ai.edit')
+            return redirect()->route('settings.ai.edit', $query)
                 ->withInput($request->except('api_key'))
                 ->with($retained)
                 ->withErrors(['api_key' => $exception->getMessage()]);
         }
 
-        return redirect()->route('settings.ai.edit')
+        return redirect()->route('settings.ai.edit', $query)
             ->withInput($request->except('api_key'))
             ->with($retained)
             ->with('connection_status', 'Connection successful. Remember to save your settings.');
