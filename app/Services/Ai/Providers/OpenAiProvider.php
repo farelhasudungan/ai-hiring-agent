@@ -20,9 +20,10 @@ class OpenAiProvider extends HttpAiProvider
         );
 
         $text = data_get($body, 'choices.0.message.content');
+        $truncated = data_get($body, 'choices.0.finish_reason') === 'length';
 
         if (! is_string($text) || trim($text) === '') {
-            throw AiProviderException::emptyResponse();
+            throw $truncated ? AiProviderException::tokenLimitReached() : AiProviderException::emptyResponse();
         }
 
         $rawReasoning = data_get($body, 'choices.0.message.reasoning_content')
@@ -34,6 +35,7 @@ class OpenAiProvider extends HttpAiProvider
             model: (string) data_get($body, 'model', $model),
             inputTokens: data_get($body, 'usage.prompt_tokens'),
             outputTokens: data_get($body, 'usage.completion_tokens'),
+            truncated: $truncated,
             reasoning: $reasoning,
         );
     }
@@ -62,6 +64,7 @@ class OpenAiProvider extends HttpAiProvider
             'model' => $model,
             $this->tokenLimitField() => $maxTokens,
             'messages' => $messages,
+            ...$this->extraPayload(),
         ];
 
         if ($tools !== []) {
@@ -150,6 +153,7 @@ class OpenAiProvider extends HttpAiProvider
             'model' => $model,
             $this->tokenLimitField() => $maxTokens,
             'messages' => $messages,
+            ...$this->extraPayload(),
         ];
     }
 
@@ -179,5 +183,15 @@ class OpenAiProvider extends HttpAiProvider
     protected function tokenLimitField(): string
     {
         return 'max_completion_tokens';
+    }
+
+    /**
+     * Vendor specific fields added to every chat completions request.
+     *
+     * @return array<string, mixed>
+     */
+    protected function extraPayload(): array
+    {
+        return [];
     }
 }

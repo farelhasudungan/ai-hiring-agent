@@ -36,7 +36,7 @@ class SenopatiProvider extends OpenRouterProvider
         $text = $this->stripThinking($response->text);
 
         if ($text === '') {
-            throw AiProviderException::emptyResponse();
+            throw $response->truncated ? AiProviderException::tokenLimitReached() : AiProviderException::emptyResponse();
         }
 
         return new AiResponse(
@@ -44,6 +44,7 @@ class SenopatiProvider extends OpenRouterProvider
             model: $response->model,
             inputTokens: $response->inputTokens,
             outputTokens: $response->outputTokens,
+            truncated: $response->truncated,
             reasoning: $reasoning,
         );
     }

@@ -66,6 +66,24 @@ document.querySelectorAll('[data-open-dialog]').forEach((trigger) => {
     }
 });
 
+document.querySelectorAll('[data-copy]').forEach((button) => {
+    const source = document.getElementById(button.dataset.copy);
+
+    if (!source) {
+        return;
+    }
+
+    button.addEventListener('click', async () => {
+        try {
+            await navigator.clipboard.writeText(source.value);
+            showToast('success', 'Copied to the clipboard.');
+        } catch {
+            source.select();
+            showToast('warning', 'Press Ctrl+C to copy the selected text.');
+        }
+    });
+});
+
 const toastStyles = {
     success: { classes: 'border-success-line bg-success-bg text-success-fg', role: 'status' },
     error: { classes: 'border-danger-line bg-danger-bg text-danger-fg', role: 'alert' },

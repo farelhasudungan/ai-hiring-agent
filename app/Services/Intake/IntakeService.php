@@ -20,12 +20,13 @@ class IntakeService
      * Run the adapter and create one application per new candidate.
      *
      * A candidate that already exists for the job is skipped, but its linked
-     * documents that failed to download are tried again.
+     * documents that failed to download are tried again. Without a user, the
+     * input arrived on its own, e.g. from a connected Google Form.
      *
      * @param  array<int, mixed>  $inputs
      * @return array{created: int, duplicates: int, retried: int, rejected: list<string>}
      */
-    public function ingest(IntakeAdapter $adapter, array $inputs, JobPosting $job, User $user): array
+    public function ingest(IntakeAdapter $adapter, array $inputs, JobPosting $job, ?User $user): array
     {
         $batch = $adapter->collect($inputs, $job->company_id);
 
@@ -68,7 +69,7 @@ class IntakeService
     /**
      * @return list<ApplicationDocument>
      */
-    private function createApplication(NormalizedCandidate $candidate, JobPosting $job, User $user): array
+    private function createApplication(NormalizedCandidate $candidate, JobPosting $job, ?User $user): array
     {
         $hasPendingDocuments = collect($candidate->documents)->contains(fn ($document): bool => $document->parsedText === null);
 
@@ -83,7 +84,7 @@ class IntakeService
         ]);
 
         ActivityLog::create([
-            'user_id' => $user->id,
+            'user_id' => $user?->id,
             'application_id' => $application->id,
             'action' => 'created',
             'description' => "Application imported from {$candidate->label}",

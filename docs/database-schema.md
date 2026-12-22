@@ -116,13 +116,14 @@ erDiagram
 | `name` | varchar(255) | no | — | Company display name |
 | `slug` | varchar(255) | no | — | Unique. `AuthService` appends a UUID to the slugged name. |
 | `plan` | varchar(255) | no | `free` | `free`, `pro`, `enterprise` |
+| `default_ai_position` | integer | no | `0` | Position of the server-managed default AI provider in the company's provider order |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
 **Indexes and constraints:** unique `slug`.
 
 **Relationships:** `users()`, `jobPostings()`, `applications()`,
-`aiProviderSettings()` (ordered by `id`).
+`aiProviderSettings()` (ordered by `position`, then `id`).
 
 #### `users`
 
@@ -170,6 +171,7 @@ erDiagram
 | `required_skills` | json | no | — | Array of required skill names |
 | `nice_to_have` | json | yes | — | Array of optional skill names |
 | `min_experience_years` | integer | yes | — | |
+| `google_form_token_hash` | varchar(64) | yes | — | Unique SHA-256 hash of the Google Form webhook bearer token |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
@@ -196,7 +198,7 @@ candidate table.
 | `phone` | varchar(255) | yes | — | Filled by AI screening when empty |
 | `linkedin_url` | varchar(255) | yes | — | No code writes it yet |
 | `portfolio_url` | varchar(255) | yes | — | No code writes it yet |
-| `source` | varchar(255) | no | `manual` | `pdf` or `sheet` from intake |
+| `source` | varchar(255) | no | `manual` | `pdf`, `sheet`, or `google_form` from intake |
 | `status` | varchar(255) | no | `received` | See [section 5](#5-application-status-lifecycle) |
 | `latest_match_score` | integer | yes | — | Copy of the latest successful score |
 | `latest_ai_status` | varchar(255) | yes | — | `queued`, `running`, `success`, `failed` |
@@ -231,7 +233,7 @@ candidate table.
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `application_id` | bigint | no | — | FK to `applications.id`, `RESTRICT` |
-| `type` | varchar(255) | no | — | `resume`, `cover_letter`, `portfolio`, `sheet_row`, `other` |
+| `type` | varchar(255) | no | — | `resume`, `cover_letter`, `portfolio`, `sheet_row`, `form_response`, `other` |
 | `file_name` | varchar(255) | no | — | Upload name, sheet row label, or sheet column header |
 | `origin_name` | varchar(255) | yes | — | Entry name inside a ZIP, or the downloaded Drive file name |
 | `file_path` | varchar(255) | yes | — | Path on the intake disk. Null until a Drive link is downloaded. |
@@ -279,6 +281,7 @@ On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
 | `experience_years` | integer | yes | — | Total years of experience, `0` to `60`, from the model |
 | `education_level` | varchar(255) | yes | — | Highest completed: `high_school`, `diploma`, `bachelor`, `master`, `doctorate` |
 | `risk_flags` | json | yes | — | Concerns the model found |
+| `pipeline_trace` | json | yes | — | Real-time 3-stage multi-agent execution trace and optional reasoning |
 | `input_snapshot` | json | yes | — | Not written by the screening service. The seeder fills it. |
 | `error_message` | text | yes | — | Failure reason |
 | `started_at` | timestamp | yes | — | |
@@ -306,17 +309,24 @@ On PostgreSQL only, the GIN index `application_documents_parsed_text_fts` covers
 | --- | --- | --- | --- | --- |
 | `id` | bigint | no | auto | Primary key |
 | `company_id` | bigint | no | — | FK to `companies.id`, `RESTRICT` |
-| `provider` | varchar(255) | no | — | `openai`, `openrouter`, `claude`, `gemini` |
+| `provider` | varchar(255) | no | — | `senopati`, `openai`, `openrouter`, `claude`, `gemini` |
 | `model` | varchar(255) | no | — | Model id sent to the provider |
 | `api_key` | text | no | — | Encrypted with the application key, hidden from serialization |
+| `position` | integer | no | `0` | Company-chosen priority order for failover |
 | `created_at` | timestamp | yes | — | |
 | `updated_at` | timestamp | yes | — | |
 
 **Indexes and constraints:** index on `company_id`.
 
-> A company can have several settings. `AiService` tries them in `id` order and
-> moves to the next one when a provider fails. The chat can put one setting
-> first. The provider list comes from `config/ai.php`.
+> A company can have several settings. `AiService` tries them in `position`
+> (then `id`) order and moves to the next one when a provider fails. The chat
+> can put one setting first. The provider list comes from `config/ai.php`. The
+> server-managed default provider comes from `SENOPATI_API_KEY` (or
+> `AI_DEFAULT_*` in `config/ai.php`) and is never stored in this table. Its
+> order relative to custom providers is stored in
+> `companies.default_ai_position`. When a company puts its own provider first,
+> automatic failover never falls back to the server default so candidate data
+> is not sent there unasked; users can still pick it explicitly in the chat.
 
 #### `chat_conversations`
 

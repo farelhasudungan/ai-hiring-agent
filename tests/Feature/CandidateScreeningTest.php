@@ -158,6 +158,27 @@ test('an invalid reply fails the screening but keeps the raw markdown', function
     'missing gaps' => fn () => json_encode(['score' => 50, 'recommendation' => 'review', 'summary' => 'x', 'strengths' => []]),
 ]);
 
+test('a reply cut off by the token limit fails with a clear reason', function () {
+    $application = parsedApplication();
+    Http::fake(['https://openrouter.ai/api/v1/chat/completions' => Http::response([
+        'model' => 'openai/gpt-4o-mini',
+        'choices' => [['message' => ['content' => '{"candidate": {"full_name": "Jane'], 'finish_reason' => 'length']],
+    ])]);
+
+    expect(fn () => app()->call([new ScreenApplication($application), 'handle']))->toThrow(RuntimeException::class);
+
+    expect($application->aiScreenings()->sole()->error_message)->toBe('The AI reply was cut off because it reached the token limit.');
+});
+
+test('screening leaves reasoning models room to think before they answer', function () {
+    $application = parsedApplication();
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    Http::assertSent(fn (Request $request) => $request['max_tokens'] >= 8000);
+});
+
 test('a company without an ai provider is marked failed without retrying', function () {
     $application = parsedApplication(withProvider: false);
     $job = new ScreenApplication($application);
@@ -270,6 +291,31 @@ test('the candidate page shows a failed screening reason', function () {
         ->assertOk()->assertSee('The provider rejected the API key.');
 });
 
+test('the candidate page shows a failed attempt as retrying while screening is still running', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+    $job = JobPosting::factory()->for($user->company)->create();
+    $application = Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $job->id, 'status' => 'analyzing']);
+    AiScreening::factory()->create(['application_id' => $application->id, 'job_id' => $job->id, 'status' => 'failed', 'error_message' => 'The provider returned an empty response.']);
+
+    $this->actingAs($user)->get(route('job-postings.candidates.show', [$job, $application]))
+        ->assertOk()
+        ->assertSee('The provider returned an empty response.')
+        ->assertSee('It will be tried again automatically.')
+        ->assertDontSee('The last AI screening failed');
+});
+
+test('the candidate page shows a running screening without an error', function () {
+    $user = User::factory()->create(['role' => 'hr']);
+    $job = JobPosting::factory()->for($user->company)->create();
+    $application = Application::factory()->create(['company_id' => $user->company_id, 'job_id' => $job->id, 'status' => 'analyzing']);
+    AiScreening::factory()->create(['application_id' => $application->id, 'job_id' => $job->id, 'status' => 'running']);
+
+    $this->actingAs($user)->get(route('job-postings.candidates.show', [$job, $application]))
+        ->assertOk()
+        ->assertSee('AI screening is running.')
+        ->assertDontSee('failed');
+});
+
 test('the candidate page is limited to the same company and the same job', function () {
     $user = User::factory()->create(['role' => 'hr']);
     $job = JobPosting::factory()->for($user->company)->create();
@@ -329,6 +375,26 @@ test('the prompt carries every parsed document of the candidate and skips failed
 
     expect($application->aiScreenings()->sole()->document->type)->toBe('resume')
         ->and($application->fresh()->status)->toBe('scored');
+});
+
+test('google form answers come first in the prompt as application form data', function () {
+    $application = parsedApplication();
+    ApplicationDocument::factory()->for($application)->create([
+        'type' => 'form_response',
+        'file_name' => 'Google Form response DjTRdXjE',
+        'parsing_status' => 'success',
+        'parsed_text' => 'Motivasi melamar: ingin belajar Laravel',
+    ]);
+    aiReply(validReply());
+
+    app()->call([new ScreenApplication($application), 'handle']);
+
+    Http::assertSent(function (Request $request) {
+        $prompt = collect($request['messages'])->pluck('content')->implode("\n");
+        $form = strpos($prompt, '=== APPLICATION FORM DATA (Google Form response DjTRdXjE) ===');
+
+        return $form !== false && $form < strpos($prompt, '=== RESUME (resume.pdf) ===');
+    });
 });
 
 test('a long document does not push the other documents out of the prompt', function () {

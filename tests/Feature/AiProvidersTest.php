@@ -8,6 +8,7 @@ use App\Services\Ai\Data\AiTool;
 use App\Services\Ai\Data\ChatTurn;
 use App\Services\Ai\Data\ToolCall;
 use App\Services\Ai\Exceptions\AiProviderException;
+use App\Services\Ai\Exceptions\EmptyAiResponseException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
@@ -95,6 +96,32 @@ test('an empty provider answer is an error', function () {
 
     app(AiProviderManager::class)->driver('openai')->complete('', 'hi', 'gpt-4o-mini', 'k');
 })->throws(AiProviderException::class, 'The provider returned an empty response.');
+
+test('each provider flags an answer cut off by the token limit', function (string $provider, string $url, string $model, array $body) {
+    Http::fake([$url => Http::response($body)]);
+
+    $response = app(AiProviderManager::class)->driver($provider)->complete('', 'hi', $model, 'k', 50);
+
+    expect($response->text)->toBe('{"score":')
+        ->and($response->truncated)->toBeTrue();
+})->with([
+    'openai' => ['openai', 'https://api.openai.com/v1/chat/completions', 'gpt-4o-mini', ['choices' => [['message' => ['content' => '{"score":'], 'finish_reason' => 'length']]]],
+    'openrouter' => ['openrouter', 'https://openrouter.ai/api/v1/chat/completions', 'openai/gpt-4o-mini', ['choices' => [['message' => ['content' => '{"score":'], 'finish_reason' => 'length']]]],
+    'claude' => ['claude', 'https://api.anthropic.com/v1/messages', 'claude-haiku-5-5', ['content' => [['type' => 'text', 'text' => '{"score":']], 'stop_reason' => 'max_tokens']],
+    'gemini' => ['gemini', 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent', 'gemini-2.0-flash', ['candidates' => [['content' => ['parts' => [['text' => '{"score":']]], 'finishReason' => 'MAX_TOKENS']]]],
+]);
+
+test('a complete answer is not flagged as cut off', function (string $provider, string $url, string $model, array $body) {
+    Http::fake([$url => Http::response($body)]);
+
+    expect(app(AiProviderManager::class)->driver($provider)->complete('', 'hi', $model, 'k', 50)->truncated)->toBeFalse();
+})->with('providers');
+
+test('an empty answer that hit the token limit says so', function () {
+    Http::fake(['https://openrouter.ai/*' => Http::response(['choices' => [['message' => ['content' => null], 'finish_reason' => 'length']]])]);
+
+    app(AiProviderManager::class)->driver('openrouter')->complete('', 'hi', 'deepseek/deepseek-v4.1-flash', 'k');
+})->throws(EmptyAiResponseException::class, 'The AI used its whole token limit before it wrote an answer.');
 
 test('an unknown provider name is rejected', function () {
     app(AiProviderManager::class)->driver('skynet');

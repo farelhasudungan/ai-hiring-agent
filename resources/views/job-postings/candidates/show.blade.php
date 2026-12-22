@@ -51,6 +51,11 @@
                             </h2>
                             <span class="text-xs text-muted">Updating live</span>
                         </div>
+                        @if ($screening?->status === 'failed')
+                            <p role="status" class="text-sm text-muted">The last attempt did not work ({{ $screening->error_message ?? 'unknown error' }}). It will be tried again automatically.</p>
+                        @else
+                            <p role="status" class="text-sm text-muted">AI screening is running.</p>
+                        @endif
                         <x-pipeline-trace :screening="$screening" :application="$application" :open="true" :trace-id="'detail-trace-'.$application->id" />
                     </section>
                 @elseif ($screening === null)

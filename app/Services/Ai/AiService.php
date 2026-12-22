@@ -97,8 +97,9 @@ class AiService
 
     /**
      * The providers in the order they are tried: an explicit preferred setting
-     * first, then the company's unified ordered list (including the server default
-     * provider at the company's chosen position).
+     * first, then the company's ordered list. When a company puts its own
+     * provider ahead of the server default, the default is excluded from
+     * automatic failover so candidate data is not sent there unasked.
      *
      * @return Collection<int, AiProviderSetting>
      *
@@ -106,25 +107,29 @@ class AiService
      */
     private function settingsFor(Company $company, int|string|null $preferredSettingId = null): Collection
     {
-        $settings = $this->providers->orderedSettingsFor($company);
+        $ordered = $this->providers->orderedSettingsFor($company);
 
-        if ($settings->isEmpty()) {
+        if ($ordered->isEmpty()) {
             throw new DomainException('Your company has not configured an AI provider yet.');
         }
 
+        $active = $ordered->first()->exists
+            ? $ordered->filter(fn (AiProviderSetting $setting): bool => $setting->exists)->values()
+            : $ordered;
+
         $preferred = match (true) {
-            $preferredSettingId === AiProviderManager::DEFAULT_KEY => $settings->first(
+            $preferredSettingId === AiProviderManager::DEFAULT_KEY => $ordered->first(
                 fn (AiProviderSetting $setting): bool => ! $setting->exists,
             ),
-            is_numeric($preferredSettingId) => $settings->first(
+            is_numeric($preferredSettingId) => $active->first(
                 fn (AiProviderSetting $setting): bool => $setting->exists && $setting->id === (int) $preferredSettingId,
             ),
             default => null,
         };
 
         return $preferred === null
-            ? $settings->values()
-            : $settings->reject(fn (AiProviderSetting $setting): bool => $setting === $preferred)->prepend($preferred)->values();
+            ? $active->values()
+            : $active->reject(fn (AiProviderSetting $setting): bool => $setting === $preferred)->prepend($preferred)->values();
     }
 
     /**

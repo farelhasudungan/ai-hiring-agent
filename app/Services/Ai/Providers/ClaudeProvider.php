@@ -21,9 +21,10 @@ class ClaudeProvider extends HttpAiProvider
         $blocks = collect(data_get($body, 'content', []));
         $text = $blocks->where('type', 'text')->pluck('text')->implode('');
         $reasoning = trim($blocks->where('type', 'thinking')->pluck('thinking')->filter(fn (mixed $item): bool => is_string($item))->implode("\n\n"));
+        $truncated = data_get($body, 'stop_reason') === 'max_tokens';
 
         if (trim($text) === '') {
-            throw AiProviderException::emptyResponse();
+            throw $truncated ? AiProviderException::tokenLimitReached() : AiProviderException::emptyResponse();
         }
 
         return new AiResponse(
@@ -31,6 +32,7 @@ class ClaudeProvider extends HttpAiProvider
             model: (string) data_get($body, 'model', $model),
             inputTokens: data_get($body, 'usage.input_tokens'),
             outputTokens: data_get($body, 'usage.output_tokens'),
+            truncated: $truncated,
             reasoning: $reasoning === '' ? null : $reasoning,
         );
     }

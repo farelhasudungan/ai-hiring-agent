@@ -131,6 +131,7 @@
     @can('update', $jobPosting)
         @php($pdfIntakeFailed = $errors->has('files') || $errors->has('files.*') || (session('intake_rejected') && session('intake_source') === 'pdf'))
         @php($sheetIntakeFailed = $errors->has('sheet') || (session('intake_rejected') && session('intake_source') === 'sheet'))
+        @php($googleFormToken = session('google_form_token'))
 
         <dialog id="delete-job-posting" aria-labelledby="delete-job-posting-heading" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
             <form action="{{ route('job-postings.destroy', $jobPosting) }}" method="POST" class="flex flex-col gap-5 p-6 sm:p-8">
@@ -180,6 +181,13 @@
                         <span class="flex flex-col gap-1">
                             <span class="text-sm font-medium">Sheet (CSV)</span>
                             <span class="text-sm text-muted">Import a CSV where each row is one candidate, with optional Google Drive links to their files.</span>
+                        </span>
+                    </button>
+                    <button type="button" data-open-dialog="connect-google-form" data-close-dialog aria-haspopup="dialog" class="card-hover group flex min-h-11 items-start gap-4 rounded-2xl border border-line p-5 text-left">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-xl bg-info-bg text-info-fg"><x-icon name="link" class="size-5" /></span>
+                        <span class="flex flex-col gap-1">
+                            <span class="text-sm font-medium">Connect Google Form</span>
+                            <span class="text-sm text-muted">Every new response to your Google Form arrives here as a candidate, with its PDF uploads.</span>
                         </span>
                     </button>
                 </div>
@@ -255,6 +263,58 @@
                         <x-primary-button>Import sheet</x-primary-button>
                     </div>
                 </form>
+            </div>
+        </dialog>
+
+        <dialog id="connect-google-form" aria-labelledby="connect-google-form-heading" @if (session('intake_source') === 'google_form') data-open-on-load @endif class="m-auto w-[calc(100%-2rem)] max-w-2xl rounded-2xl border border-line bg-paper p-0 text-ink shadow-pop">
+            <div class="flex flex-col gap-5 p-6 sm:p-8">
+                <div class="flex items-start justify-between gap-4">
+                    <div class="flex flex-col gap-1.5">
+                        <h2 id="connect-google-form-heading" class="text-lg font-medium">Connect a Google Form</h2>
+                        <p class="text-sm text-muted">A script in your form sends every new response here as it is submitted. Answers become the candidate's profile, and uploaded PDFs become their documents. Responses only arrive while this job posting is open.</p>
+                    </div>
+                    <button type="button" data-close-dialog aria-label="Close" class="flex size-10 shrink-0 items-center justify-center rounded-full border border-line text-muted transition hover:border-subtle/60 hover:text-ink"><x-icon name="x" class="size-[18px]" /></button>
+                </div>
+
+                <p class="flex items-center gap-2 text-sm">
+                    @if ($jobPosting->hasGoogleForm())
+                        <span class="size-2 rounded-full bg-success" aria-hidden="true"></span><span class="font-medium">Connected</span><span class="text-muted">· a form token is active</span>
+                    @else
+                        <span class="size-2 rounded-full bg-line" aria-hidden="true"></span><span class="font-medium">Not connected</span>
+                    @endif
+                </p>
+
+                @if ($googleFormToken)
+                    <div class="flex flex-col gap-3">
+                        <p role="status" class="rounded-xl border border-warning-line bg-warning-bg px-5 py-4 text-sm text-warning-fg">Copy this script now. Its token is shown only once; generate a new one if you lose it.</p>
+                        <ol class="flex list-decimal flex-col gap-1.5 pl-5 text-sm text-muted">
+                            <li>Open your form in Google Forms, then choose <span class="font-medium text-ink">⋮ → Apps Script</span>.</li>
+                            <li>Replace the code in the editor with the script below and save.</li>
+                            <li>Open <span class="font-medium text-ink">Triggers → Add trigger</span>, choose function <span class="font-medium text-ink">onFormSubmit</span>, event source <span class="font-medium text-ink">From form</span>, event type <span class="font-medium text-ink">On form submit</span>, then save and allow access.</li>
+                        </ol>
+                        <label for="google-form-script" class="sr-only">Apps Script for your Google Form</label>
+                        <textarea id="google-form-script" readonly rows="12" spellcheck="false" class="w-full rounded-xl border border-line bg-canvas p-4 font-mono text-xs leading-relaxed">{{ view('job-postings._google-form-script', ['webhookUrl' => route('webhooks.google-form'), 'token' => $googleFormToken])->render() }}</textarea>
+                        <x-button type="button" variant="secondary" data-copy="google-form-script" icon="copy" class="self-start">Copy script</x-button>
+                    </div>
+                @endif
+
+                <div class="flex flex-wrap items-center justify-end gap-3">
+                    <x-button type="button" variant="secondary" data-open-dialog="upload-candidates" data-close-dialog>Back</x-button>
+                    @if ($jobPosting->hasGoogleForm())
+                        <form action="{{ route('job-postings.google-form.destroy', $jobPosting) }}" method="POST">
+                            @csrf
+                            @method('DELETE')
+                            <x-button type="submit" variant="danger-ghost">Disconnect</x-button>
+                        </form>
+                    @endif
+                    <form action="{{ route('job-postings.google-form.store', $jobPosting) }}" method="POST">
+                        @csrf
+                        <x-primary-button>{{ $jobPosting->hasGoogleForm() ? 'Regenerate token' : 'Generate script' }}</x-primary-button>
+                    </form>
+                </div>
+                @if ($jobPosting->hasGoogleForm())
+                    <p class="text-xs text-muted">Regenerating stops the current script from sending responses until you paste the new one.</p>
+                @endif
             </div>
         </dialog>
     @endcan

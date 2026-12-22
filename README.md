@@ -11,15 +11,17 @@ interviews, hires, or rejects.
 
 - Sign up, create a company, and manage job postings with required skills,
   optional skills, and minimum experience.
-- Import candidates from PDF files, ZIP files of PDFs, or a CSV export of a
-  Google Sheet. Google Drive file links in the sheet are downloaded in the
-  background. Duplicate documents are skipped.
+- Import candidates from PDF files, ZIP files of PDFs, a CSV export of a
+  Google Sheet, or live Google Form submissions via webhook. Google Drive file
+  links in sheets or forms are downloaded in the background. Duplicate documents
+  are skipped.
 - Parse PDFs to text in a queued job.
 - Run AI screening for selected candidates or for every waiting candidate. Each
   screening stores a 0 to 100 score, a recommendation, matched and missing
   skills, risk flags, and a Markdown summary.
-- Configure Claude, OpenAI, Gemini, or OpenRouter per company at
-  `/settings/ai`. When one provider fails, the next configured provider answers.
+- Configure Senopati ITS AI, Claude, OpenAI, Gemini, or OpenRouter per company
+  at `/settings/ai` and reorder providers as needed. When one provider fails,
+  the next active provider answers.
 - Ask the AI chat (**Find candidates**) about candidates. The AI searches, counts, and reads candidates
   through tools and shows the matching candidates as cards.
 - Record a decision (Shortlisted, Interview, Hired, or Rejected) with notes on
@@ -58,8 +60,12 @@ You need PHP 8.3 or later with the SQLite extension, Composer, and Node.js with 
 	composer run dev
 	```
 
-4. Open `http://localhost:8000`, log in, and add an AI provider and API key under
-   **AI settings** before you run a screening or use the chat.
+4. Set `SENOPATI_API_KEY` in `.env` to give every company the server-managed
+   default AI provider (Senopati ITS AI with `qwen3:14b`). Without it, add an
+   AI provider and API key under **AI settings** before you run a screening or
+   use the chat.
+
+5. Open `http://localhost:8000` and log in.
 
 PDF parsing, Drive downloads, and AI screening run as queued jobs.
 `composer run dev` starts a queue listener. If you start the server another way,

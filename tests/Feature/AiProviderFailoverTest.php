@@ -227,3 +227,39 @@ test('the chat lists the server default Senopati AI first and uses it when selec
     expect($conversation->messages()->latest('id')->first()->content)->toBe('Answered by Default Senopati');
     Http::assertSent(fn (Request $request) => str_contains($request->url(), 'senopati') && $request->header('Authorization')[0] === 'Bearer server-senopati-secret');
 });
+
+test('a company that puts its own provider first never silently falls back to the server default', function () {
+    config([
+        'ai.default.provider' => 'senopati',
+        'ai.default.model' => 'qwen3:14b',
+        'ai.default.api_key' => 'server-senopati-secret',
+    ]);
+
+    $company = Company::factory()->create(['default_ai_position' => 1]);
+    AiProviderSetting::factory()->for($company)->forProvider('openai', 'gpt-4o-mini')->create([
+        'api_key' => 'openai-key',
+        'position' => 0,
+    ]);
+
+    Http::fake([
+        'https://api.openai.com/*' => Http::response([], 500),
+        'https://senopati.lab-alpro.com/*' => Http::response([
+            'choices' => [['message' => ['content' => 'Should not be called automatically']]],
+        ]),
+    ]);
+
+    expect(fn () => app(AiService::class)->complete($company, '', 'Hi'))
+        ->toThrow(AiProviderException::class);
+
+    Http::assertNotSent(fn (Request $request): bool => str_contains($request->url(), 'senopati'));
+
+    $user = User::factory()->create(['company_id' => $company->id, 'role' => 'hr']);
+    $conversation = ChatConversation::factory()->create(['company_id' => $company->id, 'user_id' => $user->id]);
+
+    $stream = $this->actingAs($user)
+        ->post(route('chat.messages.store', $conversation), ['message' => 'hi', 'ai_setting_id' => 'default'])
+        ->streamedContent();
+
+    expect($stream)->toContain('event: done')->not->toContain('event: error');
+    Http::assertSent(fn (Request $request): bool => str_contains($request->url(), 'senopati'));
+});

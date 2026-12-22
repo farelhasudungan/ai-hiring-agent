@@ -4,29 +4,18 @@ namespace App\Services\Intake\Adapters;
 
 use App\Services\Intake\Contracts\IntakeAdapter;
 use App\Services\Intake\Data\IntakeBatch;
-use App\Services\Intake\Data\NormalizedCandidate;
-use App\Services\Intake\Data\NormalizedCandidateDocument;
-use App\Services\Intake\DriveLink;
+use App\Services\Intake\FieldCandidateBuilder;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
 
 /**
- * Reads CSV sheets where every row is one candidate.
- *
- * Sheets do not share a schema, so a row is kept as "Header: value" lines
- * for the AI to read. Only Google Drive links are treated specially: each
- * one becomes a separate document that is downloaded later.
+ * Reads CSV sheets where every row is one candidate, built from the header
+ * and value of every filled cell.
  */
 class SheetIntakeAdapter implements IntakeAdapter
 {
     public const MAX_ROWS = 500;
 
-    private const DOCUMENT_TYPE_PATTERNS = [
-        'resume' => '/\b(cv|resume|résumé|curriculum)\b/iu',
-        'cover_letter' => '/(motivation|motivasi|cover|surat lamaran)/iu',
-        'portfolio' => '/(portfolio|portofolio)/iu',
-    ];
+    public function __construct(public FieldCandidateBuilder $candidateBuilder) {}
 
     /**
      * @param  array<int, UploadedFile>  $inputs
@@ -63,80 +52,12 @@ class SheetIntakeAdapter implements IntakeAdapter
                     break;
                 }
 
-                $candidates[] = $this->candidate($fields, "{$sheetName} row {$rowNumber}", $companyId, $rejected);
+                $candidates[] = $this->candidateBuilder->build($fields, "{$sheetName} row {$rowNumber}", 'sheet', $companyId, $rejected);
                 $imported++;
             }
         }
 
         return new IntakeBatch($candidates, $rejected);
-    }
-
-    /**
-     * @param  list<array{0: string, 1: string}>  $fields  Header and value of every filled cell.
-     * @param  list<string>  $rejected
-     */
-    private function candidate(array $fields, string $label, int $companyId, array &$rejected): NormalizedCandidate
-    {
-        $text = implode("\n", array_map(fn (array $field): string => "{$field[0]}: {$field[1]}", $fields));
-        $hash = hash('sha256', mb_strtolower((string) preg_replace('/\s+/u', ' ', $text)));
-        $path = "applications/{$companyId}/".Str::uuid().'.txt';
-        Storage::disk(config('filesystems.intake_disk'))->put($path, $text);
-
-        $documents = [new NormalizedCandidateDocument(
-            fileName: $label,
-            originName: null,
-            storedPath: $path,
-            mimeType: 'text/plain',
-            sizeBytes: strlen($text),
-            contentHash: $hash,
-            type: 'sheet_row',
-            parsedText: $text,
-        )];
-
-        $seenFileIds = [];
-
-        foreach ($fields as [$header, $value]) {
-            foreach (preg_split('/[\s,;]+/', $value, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $token) {
-                if (! DriveLink::isDriveUrl($token)) {
-                    continue;
-                }
-
-                $link = DriveLink::parse($token);
-
-                if ($link === null) {
-                    $rejected[] = DriveLink::isFolderUrl($token)
-                        ? "{$label}, {$header}: Google Drive folder links are not supported, link each file separately"
-                        : "{$label}, {$header}: unsupported Google Drive link, use the link of a single file";
-
-                    continue;
-                }
-
-                if (in_array($link->fileId, $seenFileIds, true)) {
-                    continue;
-                }
-
-                $seenFileIds[] = $link->fileId;
-                $documents[] = new NormalizedCandidateDocument(
-                    fileName: Str::limit($header, 250, ''),
-                    originName: null,
-                    storedPath: null,
-                    mimeType: null,
-                    sizeBytes: null,
-                    contentHash: null,
-                    type: $this->documentType($header),
-                    sourceUrl: $link->canonicalUrl(),
-                );
-            }
-        }
-
-        return new NormalizedCandidate(
-            source: 'sheet',
-            label: $label,
-            dedupHash: $hash,
-            documents: $documents,
-            fullName: $this->fullName($fields),
-            email: $this->email($fields),
-        );
     }
 
     /**
@@ -211,45 +132,5 @@ class SheetIntakeAdapter implements IntakeAdapter
         }
 
         return $fields;
-    }
-
-    private function documentType(string $header): string
-    {
-        foreach (self::DOCUMENT_TYPE_PATTERNS as $type => $pattern) {
-            if (preg_match($pattern, $header) === 1) {
-                return $type;
-            }
-        }
-
-        return 'other';
-    }
-
-    /**
-     * @param  list<array{0: string, 1: string}>  $fields
-     */
-    private function fullName(array $fields): ?string
-    {
-        foreach ($fields as [$header, $value]) {
-            if (preg_match('/\b(nama|name)\b/i', $header) === 1
-                && preg_match('/(file|company|perusahaan|user|school|sekolah|universit|kampus)/i', $header) !== 1) {
-                return Str::limit($value, 250, '');
-            }
-        }
-
-        return null;
-    }
-
-    /**
-     * @param  list<array{0: string, 1: string}>  $fields
-     */
-    private function email(array $fields): ?string
-    {
-        foreach ($fields as [, $value]) {
-            if (strlen($value) <= 250 && filter_var($value, FILTER_VALIDATE_EMAIL) !== false) {
-                return $value;
-            }
-        }
-
-        return null;
     }
 }

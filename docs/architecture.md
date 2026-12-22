@@ -142,7 +142,7 @@ app/
     │   ├── Contracts/AiProvider.php
     │   ├── Data/                        AiResponse, AiTool, AiToolResponse, ChatTurn, ToolCall
     │   ├── Exceptions/
-    │   └── Providers/                   Claude, Gemini, and OpenAi drivers extend HttpAiProvider; OpenRouter extends OpenAi
+    │   └── Providers/                   Claude, Gemini, and OpenAi drivers extend HttpAiProvider; OpenRouter and Senopati extend OpenAi
     ├── Chat/
     │   ├── CandidateChatService.php     tool-calling loop, then a streamed answer
     │   ├── CandidateChatPromptBuilder.php
@@ -152,7 +152,8 @@ app/
     │   └── Tools/                       SearchCandidates, CountCandidates, GetCandidateDetail, registry
     ├── Intake/
     │   ├── IntakeService.php            creates applications and documents, dispatches jobs
-    │   ├── Adapters/                    PdfIntakeAdapter (PDF and ZIP), SheetIntakeAdapter (CSV)
+    │   ├── FieldCandidateBuilder.php    maps form/sheet fields into normalized candidates
+    │   ├── Adapters/                    PdfIntakeAdapter (PDF and ZIP), SheetIntakeAdapter (CSV), GoogleFormIntakeAdapter (webhook)
     │   ├── Contracts/IntakeAdapter.php
     │   ├── Data/                        IntakeBatch, NormalizedCandidate, NormalizedCandidateDocument
     │   ├── DriveLink.php                parses Google Drive file links
@@ -172,8 +173,11 @@ tests/Feature, tests/Unit
 
 ## Candidate workflow
 
-1. A recruiter uploads PDFs or a ZIP to `PdfIntakeController`, or a CSV to
-   `SheetIntakeController`. The Form Request checks `JobPostingPolicy::update`.
+1. A recruiter uploads PDFs or a ZIP to `PdfIntakeController`, a CSV to
+   `SheetIntakeController`, or connects a Google Form via
+   `GoogleFormConnectionController` so `GoogleFormWebhookController` imports
+   responses as they arrive. The Form Request checks `JobPostingPolicy::update`
+   (or verifies the posting's SHA-256 webhook token).
 2. `IntakeService::ingest()` runs the adapter. It skips a candidate whose
    document hash already exists for the job. It creates one `Application`, its
    `ApplicationDocument` rows, and an `activity_logs` row with action `created`.

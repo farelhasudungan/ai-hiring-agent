@@ -15,6 +15,12 @@ use Throwable;
 
 class CandidateScreeningService
 {
+    /**
+     * Reasoning models count their thinking against this limit, so it leaves
+     * room for the thinking as well as the JSON answer.
+     */
+    public const MAX_RESPONSE_TOKENS = 8000;
+
     public function __construct(
         private AiService $ai,
         private ScreeningPromptBuilder $prompts,
@@ -117,7 +123,7 @@ class CandidateScreeningService
                 'pipeline_trace' => $trace,
             ]);
 
-            $response = $this->ai->complete($application->company, $this->prompts->systemPrompt(), $userPrompt, 1500);
+            $response = $this->ai->complete($application->company, $this->prompts->systemPrompt(), $userPrompt, self::MAX_RESPONSE_TOKENS);
             $stage2Ms = max(1, (int) round((microtime(true) - $stage2Start) * 1000));
 
             $path = $screening->summaryPathForStorage();
@@ -143,6 +149,10 @@ class CandidateScreeningService
                 'raw_response' => $response->text,
                 'pipeline_trace' => $trace,
             ]);
+
+            if ($response->truncated) {
+                throw new InvalidScreeningResponseException('The AI reply was cut off because it reached the token limit.');
+            }
 
             $result = $this->parser->parse($response->text);
             $stage3Ms = max(1, (int) round((microtime(true) - $stage3Start) * 1000));
